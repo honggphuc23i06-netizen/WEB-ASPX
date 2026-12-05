@@ -49,11 +49,11 @@ Cùng các bảng mở rộng chuyên biệt cho nghiệp vụ rạp chiếu phi
 
 ### 1. Cài đặt Cơ sở dữ liệu
 1. Mở **SQL Server Management Studio (SSMS)**.
-2. Mở file script `Database_CINEMA_ChuanThay.sql` trong thư mục dự án.
-3. Nhấn **Execute (F5)** để khởi tạo CSDL `CINEMA` và nạp toàn bộ dữ liệu mẫu.
+2. Mở và chạy (**Execute / F5**) file `Database/Database_CINEMA_ChuanThay.sql` để khởi tạo CSDL `CINEMA` và nạp dữ liệu mẫu.
+3. Tiếp tục chạy thêm file `Database/NangCap_BaoCaoLon.sql` để tạo các bảng mở rộng (`MaGiamGia`, `DanhGiaPhim`, `NhatKyAdmin`) và cột Check-in soát vé QR.
 
 ### 2. Cấu hình kết nối
-Mở file `Web.config`, kiểm tra chuỗi kết nối:
+Mở file `WebApp/Web.config`, kiểm tra chuỗi kết nối:
 ```xml
 <connectionStrings>
     <add name="CINEMA" connectionString="Data Source=.;Initial Catalog=CINEMA;Integrated Security=True;TrustServerCertificate=True;" providerName="System.Data.SqlClient" />
@@ -62,6 +62,6 @@ Mở file `Web.config`, kiểm tra chuỗi kết nối:
 *(Nếu dùng SQL Express, đổi `Data Source=.\SQLEXPRESS`)*.
 
 ### 3. Mở dự án và Chạy
-1. Mở solution `ZanepnCinema (1) - Copy.slnx` hoặc mở thư mục website bằng **Visual Studio 2022**.
-2. Đặt `Default.aspx` làm trang khởi động (Set as Start Page).
+1. Mở file solution **`ZanepnCinema.slnx`** bằng **Visual Studio 2022** (hoặc chọn **File → Open → Web Site...** và trỏ trực tiếp vào thư mục **`WebApp`**).
+2. Chuột phải vào **`Default.aspx`** → chọn **Set As Start Page**.
 3. Nhấn **Ctrl + F5** để chạy website trên trình duyệt.
