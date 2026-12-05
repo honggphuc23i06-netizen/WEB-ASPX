@@ -1,0 +1,163 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<ordesignerObjectsDiagram dslVersion="1.0.0.0" absoluteBounds="0, 0, 17, 12.25" name="CINEMA">
+  <DataContextMoniker Name="/CINEMADataContext" />
+  <nestedChildShapes>
+    <classShape Id="9c4409e8-f29b-4fd1-a511-0a7637dd55ef" absoluteBounds="9.25, 1.375, 2, 2.5401025390625005">
+      <DataClassMoniker Name="/CINEMADataContext/Acount" />
+      <nestedChildShapes>
+        <elementListCompartment Id="8668d5bc-21eb-4b53-8274-38809a841022" absoluteBounds="9.265, 1.835, 1.9700000000000002, 1.9801025390625" name="DataPropertiesCompartment" titleTextColor="Black" itemTextColor="Black" />
+      </nestedChildShapes>
+    </classShape>
+    <classShape Id="49f5c5a4-d8da-4f90-8096-38bcecac477d" absoluteBounds="9.25, 5.625, 2, 1.9631982421875005">
+      <DataClassMoniker Name="/CINEMADataContext/SuatChieu" />
+      <nestedChildShapes>
+        <elementListCompartment Id="9e432b4b-262e-4c19-b175-2416197faa3b" absoluteBounds="9.265, 6.085, 1.9700000000000002, 1.4031982421875" name="DataPropertiesCompartment" titleTextColor="Black" itemTextColor="Black" />
+      </nestedChildShapes>
+    </classShape>
+    <classShape Id="9d40e2d3-323a-4078-b56e-d613fce4b71e" absoluteBounds="14.75, 4.5, 2, 1.7708968098958326">
+      <DataClassMoniker Name="/CINEMADataContext/ChiTietBapNuoc" />
+      <nestedChildShapes>
+        <elementListCompartment Id="1bf4e632-01c1-4d24-8142-6329a13ba140" absoluteBounds="14.765, 4.96, 1.9700000000000002, 1.2108968098958333" name="DataPropertiesCompartment" titleTextColor="Black" itemTextColor="Black" />
+      </nestedChildShapes>
+    </classShape>
+    <classShape Id="c770f5d0-9a61-44a8-b386-4d0713665086" absoluteBounds="12, 5.75, 2, 1.7708968098958326">
+      <DataClassMoniker Name="/CINEMADataContext/ChiTietDatVe" />
+      <nestedChildShapes>
+        <elementListCompartment Id="7ecc0668-d55c-4e0a-997d-f85866d67faa" absoluteBounds="12.015, 6.21, 1.9700000000000002, 1.2108968098958333" name="DataPropertiesCompartment" titleTextColor="Black" itemTextColor="Black" />
+      </nestedChildShapes>
+    </classShape>
+    <classShape Id="3b123600-85ad-4d57-8688-ff126a220b53" absoluteBounds="12, 2.625, 2, 1.9631982421875005">
+      <DataClassMoniker Name="/CINEMADataContext/DonDatVe" />
+      <nestedChildShapes>
+        <elementListCompartment Id="1873f534-34b8-4e77-9472-2b7cdf52a643" absoluteBounds="12.015, 3.085, 1.9700000000000002, 1.4031982421875" name="DataPropertiesCompartment" titleTextColor="Black" itemTextColor="Black" />
+      </nestedChildShapes>
+    </classShape>
+    <classShape Id="9e213273-2d3f-4de6-b319-96c2b2d78ae7" absoluteBounds="9.25, 8.75, 2, 1.7708968098958344">
+      <DataClassMoniker Name="/CINEMADataContext/Ghe" />
+      <nestedChildShapes>
+        <elementListCompartment Id="a042fd82-8230-420b-bc49-1c95bd28c254" absoluteBounds="9.265, 9.21, 1.9700000000000002, 1.2108968098958333" name="DataPropertiesCompartment" titleTextColor="Black" itemTextColor="Black" />
+      </nestedChildShapes>
+    </classShape>
+    <classShape Id="1ba6bc68-79d2-4a14-b3f9-de708e52e286" absoluteBounds="0.75, 5.375, 2, 2.5401025390625005">
+      <DataClassMoniker Name="/CINEMADataContext/Menus" />
+      <nestedChildShapes>
+        <elementListCompartment Id="b092f99d-ac6c-4832-9347-edc61cabaf94" absoluteBounds="0.765, 5.835, 1.9700000000000002, 1.9801025390625" name="DataPropertiesCompartment" titleTextColor="Black" itemTextColor="Black" />
+      </nestedChildShapes>
+    </classShape>
+    <classShape Id="0add3d6f-bf0d-422a-878d-a084294b60e7" absoluteBounds="6.25, 9.25, 2, 2.7324039713541666">
+      <DataClassMoniker Name="/CINEMADataContext/MovieProfile" />
+      <nestedChildShapes>
+        <elementListCompartment Id="cb3524b6-2836-44f8-ade2-7554cc589bd8" absoluteBounds="6.265, 9.71, 1.9700000000000002, 2.1724039713541665" name="DataPropertiesCompartment" titleTextColor="Black" itemTextColor="Black" />
+      </nestedChildShapes>
+    </classShape>
+    <classShape Id="fd118ccb-a9ce-4a4a-a563-bad1b80d05e4" absoluteBounds="3.5, 5, 2, 3.3093082682291666">
+      <DataClassMoniker Name="/CINEMADataContext/PageItem" />
+      <nestedChildShapes>
+        <elementListCompartment Id="88f19fd6-74b9-42f1-b011-4373055bf0e0" absoluteBounds="3.515, 5.46, 1.9700000000000002, 2.7493082682291665" name="DataPropertiesCompartment" titleTextColor="Black" itemTextColor="Black" />
+      </nestedChildShapes>
+    </classShape>
+    <classShape Id="5263b429-713c-4d28-99af-c1290520f05f" absoluteBounds="6.5, 6.75, 2, 1.5785953776041666">
+      <DataClassMoniker Name="/CINEMADataContext/PhongChieu" />
+      <nestedChildShapes>
+        <elementListCompartment Id="d6854c89-59c7-471b-817b-90ae530db8ad" absoluteBounds="6.515, 7.21, 1.9700000000000002, 1.0185953776041665" name="DataPropertiesCompartment" titleTextColor="Black" itemTextColor="Black" />
+      </nestedChildShapes>
+    </classShape>
+    <classShape Id="55713e9a-5bb9-4bb3-8366-18b81ec0cd46" absoluteBounds="6.25, 4, 2, 1.7708968098958326">
+      <DataClassMoniker Name="/CINEMADataContext/ProductConcession" />
+      <nestedChildShapes>
+        <elementListCompartment Id="27ab6c3d-2398-4643-a6b2-36c99597e3f6" absoluteBounds="6.265, 4.46, 1.9700000000000002, 1.2108968098958333" name="DataPropertiesCompartment" titleTextColor="Black" itemTextColor="Black" />
+      </nestedChildShapes>
+    </classShape>
+    <associationConnector edgePoints="[(11.25 : 6.63544840494792); (12 : 6.63544840494792)]" fixedFrom="NotFixed" fixedTo="NotFixed">
+      <AssociationMoniker Name="/CINEMADataContext/SuatChieu/SuatChieu_ChiTietDatVe" />
+      <nodes>
+        <classShapeMoniker Id="49f5c5a4-d8da-4f90-8096-38bcecac477d" />
+        <classShapeMoniker Id="c770f5d0-9a61-44a8-b386-4d0713665086" />
+      </nodes>
+    </associationConnector>
+    <associationConnector edgePoints="[(14 : 3.5624995); (15.75 : 3.5624995); (15.75 : 4.5)]" fixedFrom="NotFixed" fixedTo="NotFixed">
+      <AssociationMoniker Name="/CINEMADataContext/DonDatVe/DonDatVe_ChiTietBapNuoc" />
+      <nodes>
+        <classShapeMoniker Id="3b123600-85ad-4d57-8688-ff126a220b53" />
+        <classShapeMoniker Id="9d40e2d3-323a-4078-b56e-d613fce4b71e" />
+      </nodes>
+    </associationConnector>
+    <associationConnector edgePoints="[(13 : 4.5881982421875); (13 : 5.75)]" fixedFrom="NotFixed" fixedTo="NotFixed">
+      <AssociationMoniker Name="/CINEMADataContext/DonDatVe/DonDatVe_ChiTietDatVe" />
+      <nodes>
+        <classShapeMoniker Id="3b123600-85ad-4d57-8688-ff126a220b53" />
+        <classShapeMoniker Id="c770f5d0-9a61-44a8-b386-4d0713665086" />
+      </nodes>
+    </associationConnector>
+    <associationConnector edgePoints="[(11.25 : 5.625); (11.625 : 5.25); (11.625 : 3.60659912109375); (12 : 3.60659912109375)]" fixedFrom="NotFixed" fixedTo="NotFixed">
+      <AssociationMoniker Name="/CINEMADataContext/SuatChieu/SuatChieu_DonDatVe" />
+      <nodes>
+        <classShapeMoniker Id="49f5c5a4-d8da-4f90-8096-38bcecac477d" />
+        <classShapeMoniker Id="3b123600-85ad-4d57-8688-ff126a220b53" />
+      </nodes>
+    </associationConnector>
+    <associationConnector edgePoints="[(11.25 : 3.05329956054688); (12 : 3.05329956054688)]" fixedFrom="NotFixed" fixedTo="NotFixed">
+      <AssociationMoniker Name="/CINEMADataContext/Acount/Acount_DonDatVe" />
+      <nodes>
+        <classShapeMoniker Id="9c4409e8-f29b-4fd1-a511-0a7637dd55ef" />
+        <classShapeMoniker Id="3b123600-85ad-4d57-8688-ff126a220b53" />
+      </nodes>
+    </associationConnector>
+    <associationConnector edgePoints="[(11.25 : 9.63544840494792); (13 : 9.63544840494792); (13 : 7.52089680989583)]" fixedFrom="NotFixed" fixedTo="NotFixed">
+      <AssociationMoniker Name="/CINEMADataContext/Ghe/Ghe_ChiTietDatVe" />
+      <nodes>
+        <classShapeMoniker Id="9e213273-2d3f-4de6-b319-96c2b2d78ae7" />
+        <classShapeMoniker Id="c770f5d0-9a61-44a8-b386-4d0713665086" />
+      </nodes>
+    </associationConnector>
+    <associationConnector edgePoints="[(5.5 : 6.26044840494792); (9.25 : 6.26044840494792)]" fixedFrom="NotFixed" fixedTo="NotFixed">
+      <AssociationMoniker Name="/CINEMADataContext/PageItem/PageItem_SuatChieu" />
+      <nodes>
+        <classShapeMoniker Id="fd118ccb-a9ce-4a4a-a563-bad1b80d05e4" />
+        <classShapeMoniker Id="49f5c5a4-d8da-4f90-8096-38bcecac477d" />
+      </nodes>
+    </associationConnector>
+    <associationConnector edgePoints="[(4.5 : 5); (4.5 : 4.75); (6 : 4.75); (6 : 6.02089680989583); (9 : 6.02089680989583); (9 : 5.10659912109375); (11.5416666666667 : 5.10659912109375 : JumpStart); (11.7083333333333 : 5.10659912109375 : JumpEnd); (12.9166666666667 : 5.10659912109375 : JumpStart); (13.0833333333333 : 5.10659912109375 : JumpEnd); (14.75 : 5.10659912109375)]" fixedFrom="NotFixed" fixedTo="NotFixed">
+      <AssociationMoniker Name="/CINEMADataContext/PageItem/PageItem_ChiTietBapNuoc" />
+      <nodes>
+        <classShapeMoniker Id="fd118ccb-a9ce-4a4a-a563-bad1b80d05e4" />
+        <classShapeMoniker Id="9d40e2d3-323a-4078-b56e-d613fce4b71e" />
+      </nodes>
+    </associationConnector>
+    <associationConnector edgePoints="[(4.5 : 8.30930826822917); (4.5 : 10.6162019856771); (6.25 : 10.6162019856771)]" fixedFrom="NotFixed" fixedTo="NotFixed">
+      <AssociationMoniker Name="/CINEMADataContext/PageItem/PageItem_MovieProfile" />
+      <nodes>
+        <classShapeMoniker Id="fd118ccb-a9ce-4a4a-a563-bad1b80d05e4" />
+        <classShapeMoniker Id="0add3d6f-bf0d-422a-878d-a084294b60e7" />
+      </nodes>
+    </associationConnector>
+    <associationConnector edgePoints="[(2.75 : 6.64505126953125); (3.5 : 6.64505126953125)]" fixedFrom="NotFixed" fixedTo="NotFixed">
+      <AssociationMoniker Name="/CINEMADataContext/Menus/Menus_PageItem" />
+      <nodes>
+        <classShapeMoniker Id="1ba6bc68-79d2-4a14-b3f9-de708e52e286" />
+        <classShapeMoniker Id="fd118ccb-a9ce-4a4a-a563-bad1b80d05e4" />
+      </nodes>
+    </associationConnector>
+    <associationConnector edgePoints="[(8.5 : 7.16909912109375); (9.25 : 7.16909912109375)]" fixedFrom="NotFixed" fixedTo="NotFixed">
+      <AssociationMoniker Name="/CINEMADataContext/PhongChieu/PhongChieu_SuatChieu" />
+      <nodes>
+        <classShapeMoniker Id="5263b429-713c-4d28-99af-c1290520f05f" />
+        <classShapeMoniker Id="49f5c5a4-d8da-4f90-8096-38bcecac477d" />
+      </nodes>
+    </associationConnector>
+    <associationConnector edgePoints="[(8.40625 : 8.32859537760417); (8.40625 : 8.96875); (9.25 : 8.96875)]" fixedFrom="NotFixed" fixedTo="NotFixed">
+      <AssociationMoniker Name="/CINEMADataContext/PhongChieu/PhongChieu_Ghe" />
+      <nodes>
+        <classShapeMoniker Id="5263b429-713c-4d28-99af-c1290520f05f" />
+        <classShapeMoniker Id="9e213273-2d3f-4de6-b319-96c2b2d78ae7" />
+      </nodes>
+    </associationConnector>
+    <associationConnector edgePoints="[(5.5 : 5.38544840494792); (6.25 : 5.38544840494792)]" fixedFrom="NotFixed" fixedTo="NotFixed">
+      <AssociationMoniker Name="/CINEMADataContext/PageItem/PageItem_ProductConcession" />
+      <nodes>
+        <classShapeMoniker Id="fd118ccb-a9ce-4a4a-a563-bad1b80d05e4" />
+        <classShapeMoniker Id="55713e9a-5bb9-4bb3-8366-18b81ec0cd46" />
+      </nodes>
+    </associationConnector>
+  </nestedChildShapes>
+</ordesignerObjectsDiagram>

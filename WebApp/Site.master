@@ -1,0 +1,133 @@
+<%@ Master Language="C#" AutoEventWireup="true" CodeFile="Site.master.cs" Inherits="SiteMaster" %>
+<!DOCTYPE html>
+<html lang="vi">
+<head runat="server">
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ZANEPN CINEMA</title>
+    <link href="~/Content/Style.css?v=20261204_0745" rel="stylesheet" runat="server" />
+    <script>
+        (function () {
+            try {
+                var t = localStorage.getItem('znp_theme');
+                if (t === 'light' || t === 'dark') {
+                    document.documentElement.setAttribute('data-theme', t);
+                }
+            } catch (e) { }
+        })();
+    </script>
+    <asp:ContentPlaceHolder ID="ContentPlaceHolder1" runat="server" />
+</head>
+<body>
+<form id="form1" runat="server">
+    <header class="topbar">
+        <div class="wrap bar">
+            <a class="logo" href="~/Default.aspx" runat="server">ZANEPN CINEMA</a>
+            <nav>
+                <asp:Literal ID="litNavMenu" runat="server" />
+                <asp:HyperLink ID="lnkAdmin" runat="server" NavigateUrl="~/Admin/ThongKe.aspx" Visible="false" Style="color: var(--r);">Quản trị</asp:HyperLink>
+            </nav>
+            <div class="acct">
+                <button type="button" id="themeToggle" class="theme-toggle" onclick="toggleTheme()" title="Chuyển giao diện Sáng / Tối" aria-label="Chuyển giao diện Sáng / Tối">
+                    <span id="themeIcon" aria-hidden="true">☀️</span>
+                    <span id="themeText">Sáng</span>
+                </button>
+                <asp:Literal ID="litUser" runat="server" />
+                <asp:HyperLink ID="lnkLogin" runat="server" NavigateUrl="~/DangNhap.aspx" CssClass="btn sm">Đăng nhập</asp:HyperLink>
+                <asp:HyperLink ID="lnkRegister" runat="server" NavigateUrl="~/DangKy.aspx" CssClass="btn sm outline">Đăng ký</asp:HyperLink>
+                
+                <!-- Nút Đăng xuất kết hợp Modal xác nhận -->
+                <asp:HyperLink ID="lnkLogout" runat="server" CssClass="btn sm outline" Visible="false" NavigateUrl="javascript:void(0);" onclick="showLogoutModal(); return false;">Đăng xuất</asp:HyperLink>
+            </div>
+        </div>
+    </header>
+
+    <asp:ContentPlaceHolder ID="main" runat="server" />
+
+    <footer class="foot">© 2026 ZANEPN CINEMA · Trang đặt vé chính thức</footer>
+
+    <button type="button" id="backToTop" class="back-to-top" onclick="window.scrollTo({top:0,behavior:'smooth'});" title="Lên đầu trang" aria-label="Lên đầu trang">↑</button>
+
+    <!-- ===== HỘP THOẠI XÁC NHẬN ĐĂNG XUẤT (MODAL) ===== -->
+    <div id="logoutModal" class="cinema-modal-overlay" style="display: none;" onclick="if (event.target === this) closeLogoutModal();">
+        <div class="cinema-modal-box">
+            <h3>Xác nhận đăng xuất</h3>
+            <p>Bạn có chắc chắn muốn đăng xuất khỏi tài khoản của mình không?</p>
+            <div class="cinema-modal-actions">
+                <button type="button" class="btn sm outline" onclick="closeLogoutModal()">Hủy</button>
+                <asp:HyperLink ID="lnkConfirmLogout" runat="server" NavigateUrl="~/DangXuat.aspx" CssClass="btn sm" Style="background: var(--r);">Đăng xuất</asp:HyperLink>
+            </div>
+        </div>
+    </div>
+
+    <script type="text/javascript">
+        function toggleCustomerInfo(event) {
+            event.stopPropagation();
+            var button = event.currentTarget;
+            var panel = document.getElementById('customerInfo');
+            if (!panel) return;
+            var open = panel.hasAttribute('hidden');
+            if (open) panel.removeAttribute('hidden');
+            else panel.setAttribute('hidden', 'hidden');
+            button.setAttribute('aria-expanded', open ? 'true' : 'false');
+        }
+
+        document.addEventListener('click', function (event) {
+            var menu = document.querySelector('.customer-menu');
+            var panel = document.getElementById('customerInfo');
+            if (menu && panel && !menu.contains(event.target)) {
+                panel.setAttribute('hidden', 'hidden');
+                var button = menu.querySelector('.customer-trigger');
+                if (button) button.setAttribute('aria-expanded', 'false');
+            }
+        });
+
+        document.addEventListener('keydown', function (event) {
+            if (event.key === 'Escape') {
+                var panel = document.getElementById('customerInfo');
+                var button = document.querySelector('.customer-trigger');
+                if (panel) panel.setAttribute('hidden', 'hidden');
+                if (button) button.setAttribute('aria-expanded', 'false');
+                closeLogoutModal();
+            }
+        });
+
+        function showLogoutModal() {
+            var modal = document.getElementById('logoutModal');
+            if (modal) modal.style.display = 'flex';
+        }
+        function closeLogoutModal() {
+            var modal = document.getElementById('logoutModal');
+            if (modal) modal.style.display = 'none';
+        }
+
+        function syncThemeButton() {
+            var isLight = document.documentElement.getAttribute('data-theme') === 'light';
+            var icon = document.getElementById('themeIcon');
+            var text = document.getElementById('themeText');
+            var btn = document.getElementById('themeToggle');
+            if (icon) icon.textContent = isLight ? '🌙' : '☀️';
+            if (text) text.textContent = isLight ? 'Tối' : 'Sáng';
+            if (btn) btn.setAttribute('aria-pressed', isLight ? 'true' : 'false');
+        }
+
+        function toggleTheme() {
+            var isLight = document.documentElement.getAttribute('data-theme') === 'light';
+            var next = isLight ? 'dark' : 'light';
+            document.documentElement.setAttribute('data-theme', next);
+            try { localStorage.setItem('znp_theme', next); } catch (e) { }
+            syncThemeButton();
+        }
+
+        syncThemeButton();
+
+        window.addEventListener('scroll', function () {
+            var b = document.getElementById('backToTop');
+            if (!b) return;
+            if (window.scrollY > 320) b.classList.add('show');
+            else b.classList.remove('show');
+        });
+    </script>
+</form>
+</body>
+</html>

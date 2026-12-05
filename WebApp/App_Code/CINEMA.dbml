@@ -1,0 +1,149 @@
+﻿<?xml version="1.0" encoding="utf-8"?><Database Name="CINEMA" Class="CINEMADataContext" xmlns="http://schemas.microsoft.com/linqtosql/dbml/2007">
+  <Table Name="dbo.Acounts" Member="Acounts">
+    <Type Name="Acount">
+      <Column Name="Username" Type="System.String" DbType="VarChar(50) NOT NULL" IsPrimaryKey="true" CanBeNull="false" />
+      <Column Name="Password" Type="System.String" DbType="NVarChar(64)" CanBeNull="true" />
+      <Column Name="Fullname" Type="System.String" DbType="NVarChar(100)" CanBeNull="true" />
+      <Column Name="Permission" Type="System.Byte" DbType="TinyInt" CanBeNull="true" />
+      <Column Name="Email" Type="System.String" DbType="VarChar(50)" CanBeNull="true" />
+      <Column Name="Lock" Type="System.Boolean" DbType="Bit" CanBeNull="true" />
+      <Column Name="Active" Type="System.Boolean" DbType="Bit" CanBeNull="true" />
+      <Column Name="Phone" Type="System.String" DbType="VarChar(15)" CanBeNull="true" />
+      <Column Name="CreaDate" Type="System.DateTime" DbType="DateTime" CanBeNull="true" />
+      <Association Name="Acount_DonDatVe" Member="DonDatVes" ThisKey="Username" OtherKey="Username" Type="DonDatVe" />
+    </Type>
+  </Table>
+  <Table Name="dbo.SuatChieu" Member="SuatChieus">
+    <Type Name="SuatChieu">
+      <Column Name="MaSuat" Type="System.Int32" DbType="Int NOT NULL" IsPrimaryKey="true" CanBeNull="false" />
+      <Column Name="ID_P" Type="System.Int64" DbType="BigInt NOT NULL" CanBeNull="false" />
+      <Column Name="MaPhong" Type="System.Int32" DbType="Int NOT NULL" CanBeNull="false" />
+      <Column Name="GioBatDau" Type="System.DateTime" DbType="SmallDateTime NOT NULL" CanBeNull="false" />
+      <Column Name="GiaVe" Type="System.Int32" DbType="Int NOT NULL" CanBeNull="false" />
+      <Column Name="DinhDang" Type="System.String" DbType="VarChar(10)" CanBeNull="true" />
+      <Association Name="SuatChieu_ChiTietDatVe" Member="ChiTietDatVes" ThisKey="MaSuat" OtherKey="MaSuat" Type="ChiTietDatVe" />
+      <Association Name="SuatChieu_DonDatVe" Member="DonDatVes" ThisKey="MaSuat" OtherKey="MaSuat" Type="DonDatVe" />
+      <Association Name="PageItem_SuatChieu" Member="PageItem" ThisKey="ID_P" OtherKey="ID_P" Type="PageItem" IsForeignKey="true" />
+      <Association Name="PhongChieu_SuatChieu" Member="PhongChieu" ThisKey="MaPhong" OtherKey="MaPhong" Type="PhongChieu" IsForeignKey="true" />
+    </Type>
+  </Table>
+  <Table Name="dbo.ChiTietBapNuoc" Member="ChiTietBapNuocs">
+    <Type Name="ChiTietBapNuoc">
+      <Column Name="MaCTBN" Type="System.Int32" DbType="Int NOT NULL IDENTITY" IsPrimaryKey="true" IsDbGenerated="true" CanBeNull="false" />
+      <Column Name="MaDon" Type="System.Int32" DbType="Int NOT NULL" CanBeNull="false" />
+      <Column Name="ID_P" Type="System.Int64" DbType="BigInt NOT NULL" CanBeNull="false" />
+      <Column Name="SoLuong" Type="System.Int32" DbType="Int NOT NULL" CanBeNull="false" />
+      <Column Name="DonGia" Type="System.Int32" DbType="Int NOT NULL" CanBeNull="false" />
+      <Association Name="DonDatVe_ChiTietBapNuoc" Member="DonDatVe" ThisKey="MaDon" OtherKey="MaDon" Type="DonDatVe" IsForeignKey="true" />
+      <Association Name="PageItem_ChiTietBapNuoc" Member="PageItem" ThisKey="ID_P" OtherKey="ID_P" Type="PageItem" IsForeignKey="true" />
+    </Type>
+  </Table>
+  <Table Name="dbo.ChiTietDatVe" Member="ChiTietDatVes">
+    <Type Name="ChiTietDatVe">
+      <Column Name="MaChiTiet" Type="System.Int32" DbType="Int NOT NULL IDENTITY" IsPrimaryKey="true" IsDbGenerated="true" CanBeNull="false" />
+      <Column Name="MaDon" Type="System.Int32" DbType="Int NOT NULL" CanBeNull="false" />
+      <Column Name="MaSuat" Type="System.Int32" DbType="Int NOT NULL" CanBeNull="false" />
+      <Column Name="MaGhe" Type="System.Int32" DbType="Int NOT NULL" CanBeNull="false" />
+      <Column Name="GiaVe" Type="System.Int32" DbType="Int NOT NULL" CanBeNull="false" />
+      <Association Name="SuatChieu_ChiTietDatVe" Member="SuatChieu" ThisKey="MaSuat" OtherKey="MaSuat" Type="SuatChieu" IsForeignKey="true" />
+      <Association Name="DonDatVe_ChiTietDatVe" Member="DonDatVe" ThisKey="MaDon" OtherKey="MaDon" Type="DonDatVe" IsForeignKey="true" />
+      <Association Name="Ghe_ChiTietDatVe" Member="Ghe" ThisKey="MaGhe" OtherKey="MaGhe" Type="Ghe" IsForeignKey="true" />
+    </Type>
+  </Table>
+  <Table Name="dbo.DonDatVe" Member="DonDatVes">
+    <Type Name="DonDatVe">
+      <Column Name="MaDon" Type="System.Int32" DbType="Int NOT NULL IDENTITY" IsPrimaryKey="true" IsDbGenerated="true" CanBeNull="false" />
+      <Column Name="Username" Type="System.String" DbType="VarChar(50) NOT NULL" CanBeNull="false" />
+      <Column Name="MaSuat" Type="System.Int32" DbType="Int NOT NULL" CanBeNull="false" />
+      <Column Name="ThoiGianDat" Type="System.DateTime" DbType="DateTime NOT NULL" CanBeNull="false" />
+      <Column Name="TongTien" Type="System.Int32" DbType="Int NOT NULL" CanBeNull="false" />
+      <Column Name="TrangThai" Type="System.String" DbType="VarChar(15) NOT NULL" CanBeNull="false" />
+      <Association Name="DonDatVe_ChiTietBapNuoc" Member="ChiTietBapNuocs" ThisKey="MaDon" OtherKey="MaDon" Type="ChiTietBapNuoc" />
+      <Association Name="DonDatVe_ChiTietDatVe" Member="ChiTietDatVes" ThisKey="MaDon" OtherKey="MaDon" Type="ChiTietDatVe" />
+      <Association Name="SuatChieu_DonDatVe" Member="SuatChieu" ThisKey="MaSuat" OtherKey="MaSuat" Type="SuatChieu" IsForeignKey="true" />
+      <Association Name="Acount_DonDatVe" Member="Acount" ThisKey="Username" OtherKey="Username" Type="Acount" IsForeignKey="true" />
+    </Type>
+  </Table>
+  <Table Name="dbo.Ghe" Member="Ghes">
+    <Type Name="Ghe">
+      <Column Name="MaGhe" Type="System.Int32" DbType="Int NOT NULL IDENTITY" IsPrimaryKey="true" IsDbGenerated="true" CanBeNull="false" />
+      <Column Name="MaPhong" Type="System.Int32" DbType="Int NOT NULL" CanBeNull="false" />
+      <Column Name="Hang" Type="System.Char" DbType="Char(1) NOT NULL" CanBeNull="false" />
+      <Column Name="SoGhe" Type="System.Int32" DbType="Int NOT NULL" CanBeNull="false" />
+      <Column Name="LoaiGhe" Type="System.String" DbType="VarChar(10) NOT NULL" CanBeNull="false" />
+      <Association Name="Ghe_ChiTietDatVe" Member="ChiTietDatVes" ThisKey="MaGhe" OtherKey="MaGhe" Type="ChiTietDatVe" />
+      <Association Name="PhongChieu_Ghe" Member="PhongChieu" ThisKey="MaPhong" OtherKey="MaPhong" Type="PhongChieu" IsForeignKey="true" />
+    </Type>
+  </Table>
+  <Table Name="dbo.Menus" Member="Menus">
+    <Type Name="Menus">
+      <Column Name="ID_MN" Type="System.Int64" DbType="BigInt NOT NULL IDENTITY" IsPrimaryKey="true" IsDbGenerated="true" CanBeNull="false" />
+      <Column Name="Parent" Type="System.Int64" DbType="BigInt" CanBeNull="true" />
+      <Column Name="Pos" Type="System.Byte" DbType="TinyInt" CanBeNull="true" />
+      <Column Name="Lable" Type="System.String" DbType="NVarChar(200)" CanBeNull="true" />
+      <Column Name="UrlLink" Type="System.String" DbType="VarChar(200)" CanBeNull="true" />
+      <Column Name="OrderKey" Type="System.Int64" DbType="BigInt" CanBeNull="true" />
+      <Column Name="UserAdd" Type="System.String" DbType="VarChar(50)" CanBeNull="true" />
+      <Column Name="UserTest" Type="System.String" DbType="VarChar(50)" CanBeNull="true" />
+      <Column Name="Hide" Type="System.Boolean" DbType="Bit" CanBeNull="true" />
+      <Association Name="Menus_PageItem" Member="PageItems" ThisKey="ID_MN" OtherKey="ID_MN" Type="PageItem" />
+    </Type>
+  </Table>
+  <Table Name="dbo.MovieProfiles" Member="MovieProfiles">
+    <Type Name="MovieProfile">
+      <Column Name="ID_P" Type="System.Int64" DbType="BigInt NOT NULL" IsPrimaryKey="true" CanBeNull="false" />
+      <Column Name="ThuongHieu" Type="System.String" DbType="NVarChar(50)" CanBeNull="true" />
+      <Column Name="NhanPhim" Type="System.String" DbType="VarChar(10)" CanBeNull="true" />
+      <Column Name="NamPhatHanh" Type="System.Int32" DbType="Int" CanBeNull="true" />
+      <Column Name="LopPoster" Type="System.String" DbType="VarChar(20)" CanBeNull="true" />
+      <Column Name="ThoiLuong" Type="System.Int32" DbType="Int" CanBeNull="true" />
+      <Column Name="DaoDien" Type="System.String" DbType="NVarChar(100)" CanBeNull="true" />
+      <Column Name="DoTuoi" Type="System.String" DbType="VarChar(5)" CanBeNull="true" />
+      <Column Name="DuongDanTrailer" Type="System.String" DbType="NVarChar(300)" CanBeNull="true" />
+      <Column Name="DangChieu" Type="System.Boolean" DbType="Bit NOT NULL" CanBeNull="false" />
+      <Association Name="PageItem_MovieProfile" Member="PageItem" ThisKey="ID_P" OtherKey="ID_P" Type="PageItem" IsForeignKey="true" DeleteRule="CASCADE" DeleteOnNull="true" />
+    </Type>
+  </Table>
+  <Table Name="dbo.PageItems" Member="PageItems">
+    <Type Name="PageItem">
+      <Column Name="ID_P" Type="System.Int64" DbType="BigInt NOT NULL IDENTITY" IsPrimaryKey="true" IsDbGenerated="true" CanBeNull="false" />
+      <Column Name="ID_MN" Type="System.Int64" DbType="BigInt" CanBeNull="true" />
+      <Column Name="Title" Type="System.String" DbType="NVarChar(200)" CanBeNull="true" />
+      <Column Name="Sumary" Type="System.String" DbType="NVarChar(500)" CanBeNull="true" />
+      <Column Name="Contents" Type="System.String" DbType="NText" CanBeNull="true" UpdateCheck="Never" />
+      <Column Name="CreaDate" Type="System.DateTime" DbType="SmallDateTime" CanBeNull="true" />
+      <Column Name="ModiDate" Type="System.DateTime" DbType="SmallDateTime" CanBeNull="true" />
+      <Column Name="OrderKey" Type="System.Int64" DbType="BigInt" CanBeNull="true" />
+      <Column Name="UserAdd" Type="System.String" DbType="VarChar(50)" CanBeNull="true" />
+      <Column Name="UserTest" Type="System.String" DbType="VarChar(50)" CanBeNull="true" />
+      <Column Name="Hide" Type="System.Boolean" DbType="Bit" CanBeNull="true" />
+      <Column Name="Image" Type="System.String" DbType="VarChar(100)" CanBeNull="true" />
+      <Column Name="ItemType" Type="System.Byte" DbType="TinyInt" CanBeNull="true" />
+      <Association Name="PageItem_SuatChieu" Member="SuatChieus" ThisKey="ID_P" OtherKey="ID_P" Type="SuatChieu" />
+      <Association Name="PageItem_ChiTietBapNuoc" Member="ChiTietBapNuocs" ThisKey="ID_P" OtherKey="ID_P" Type="ChiTietBapNuoc" />
+      <Association Name="PageItem_MovieProfile" Member="MovieProfile" ThisKey="ID_P" OtherKey="ID_P" Type="MovieProfile" Cardinality="One" />
+      <Association Name="PageItem_ProductConcession" Member="ProductConcession" ThisKey="ID_P" OtherKey="ID_P" Type="ProductConcession" Cardinality="One" />
+      <Association Name="Menus_PageItem" Member="Menus" ThisKey="ID_MN" OtherKey="ID_MN" Type="Menus" IsForeignKey="true" />
+    </Type>
+  </Table>
+  <Table Name="dbo.PhongChieu" Member="PhongChieus">
+    <Type Name="PhongChieu">
+      <Column Name="MaPhong" Type="System.Int32" DbType="Int NOT NULL IDENTITY" IsPrimaryKey="true" IsDbGenerated="true" CanBeNull="false" />
+      <Column Name="TenPhong" Type="System.String" DbType="NVarChar(20) NOT NULL" CanBeNull="false" />
+      <Column Name="LoaiPhong" Type="System.String" DbType="VarChar(10) NOT NULL" CanBeNull="false" />
+      <Column Name="HoatDong" Type="System.Boolean" DbType="Bit NOT NULL" CanBeNull="false" />
+      <Association Name="PhongChieu_SuatChieu" Member="SuatChieus" ThisKey="MaPhong" OtherKey="MaPhong" Type="SuatChieu" />
+      <Association Name="PhongChieu_Ghe" Member="Ghes" ThisKey="MaPhong" OtherKey="MaPhong" Type="Ghe" />
+    </Type>
+  </Table>
+  <Table Name="dbo.ProductConcessions" Member="ProductConcessions">
+    <Type Name="ProductConcession">
+      <Column Name="ID_P" Type="System.Int64" DbType="BigInt NOT NULL" IsPrimaryKey="true" CanBeNull="false" />
+      <Column Name="Loai" Type="System.String" DbType="VarChar(10) NOT NULL" CanBeNull="false" />
+      <Column Name="Gia" Type="System.Int32" DbType="Int NOT NULL" CanBeNull="false" />
+      <Column Name="GiaKM" Type="System.Int32" DbType="Int" CanBeNull="true" />
+      <Column Name="DangBan" Type="System.Boolean" DbType="Bit NOT NULL" CanBeNull="false" />
+      <Association Name="PageItem_ProductConcession" Member="PageItem" ThisKey="ID_P" OtherKey="ID_P" Type="PageItem" IsForeignKey="true" DeleteRule="CASCADE" DeleteOnNull="true" />
+    </Type>
+  </Table>
+</Database>
