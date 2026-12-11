@@ -6,16 +6,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>ZANEPN CINEMA</title>
     <link href="~/Content/Style.css?v=20261204_0745" rel="stylesheet" runat="server" />
-    <script>
-        (function () {
-            try {
-                var t = localStorage.getItem('znp_theme');
-                if (t === 'light' || t === 'dark') {
-                    document.documentElement.setAttribute('data-theme', t);
-                }
-            } catch (e) { }
-        })();
-    </script>
     <asp:ContentPlaceHolder ID="ContentPlaceHolder1" runat="server" />
 </head>
 <body>
@@ -28,10 +18,6 @@
                 <asp:HyperLink ID="lnkAdmin" runat="server" NavigateUrl="~/Admin/ThongKe.aspx" Visible="false" Style="color: var(--r);">Quản trị</asp:HyperLink>
             </nav>
             <div class="acct">
-                <button type="button" id="themeToggle" class="theme-toggle" onclick="toggleTheme()" title="Chuyển giao diện Sáng / Tối" aria-label="Chuyển giao diện Sáng / Tối">
-                    <span id="themeIcon" aria-hidden="true">☀️</span>
-                    <span id="themeText">Sáng</span>
-                </button>
                 <asp:Literal ID="litUser" runat="server" />
                 <asp:HyperLink ID="lnkLogin" runat="server" NavigateUrl="~/DangNhap.aspx" CssClass="btn sm">Đăng nhập</asp:HyperLink>
                 <asp:HyperLink ID="lnkRegister" runat="server" NavigateUrl="~/DangKy.aspx" CssClass="btn sm outline">Đăng ký</asp:HyperLink>
@@ -100,26 +86,6 @@
             var modal = document.getElementById('logoutModal');
             if (modal) modal.style.display = 'none';
         }
-
-        function syncThemeButton() {
-            var isLight = document.documentElement.getAttribute('data-theme') === 'light';
-            var icon = document.getElementById('themeIcon');
-            var text = document.getElementById('themeText');
-            var btn = document.getElementById('themeToggle');
-            if (icon) icon.textContent = isLight ? '🌙' : '☀️';
-            if (text) text.textContent = isLight ? 'Tối' : 'Sáng';
-            if (btn) btn.setAttribute('aria-pressed', isLight ? 'true' : 'false');
-        }
-
-        function toggleTheme() {
-            var isLight = document.documentElement.getAttribute('data-theme') === 'light';
-            var next = isLight ? 'dark' : 'light';
-            document.documentElement.setAttribute('data-theme', next);
-            try { localStorage.setItem('znp_theme', next); } catch (e) { }
-            syncThemeButton();
-        }
-
-        syncThemeButton();
 
         window.addEventListener('scroll', function () {
             var b = document.getElementById('backToTop');
