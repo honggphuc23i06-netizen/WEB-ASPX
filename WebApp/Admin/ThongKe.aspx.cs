@@ -62,9 +62,16 @@ public partial class AdminThongKe : AdminPage
         DataTable dtUsers = Db.Query("SELECT COUNT(*) FROM dbo.Acounts WHERE Permission = 2");
         litTongKhach.Text = (dtUsers.Rows.Count > 0 ? Convert.ToInt32(dtUsers.Rows[0][0]) : 0).ToString("N0");
 
-        DataTable dtCap = Db.Query("SELECT COUNT(*) * 80 FROM dbo.SuatChieu");
+        var psCap = new List<SqlParameter>();
+        string dateCondCap = BuildDateWhere("s.GioBatDau", psCap);
+        DataTable dtCap = Db.Query(
+            "SELECT ISNULL(SUM(ISNULL(NULLIF(pc.SucChua, 0), 80)), 0) " +
+            "FROM dbo.SuatChieu s " +
+            "LEFT JOIN (SELECT MaPhong, COUNT(*) AS SucChua FROM dbo.Ghe GROUP BY MaPhong) pc ON pc.MaPhong = s.MaPhong " +
+            "WHERE 1=1" + dateCondCap,
+            psCap.ToArray());
         int tongSucChua = dtCap.Rows.Count > 0 ? Convert.ToInt32(dtCap.Rows[0][0]) : 0;
-        double tyLe = tongSucChua > 0 ? (tongVe * 100.0 / tongSucChua) : 0;
+        double tyLe = tongSucChua > 0 ? Math.Min(100.0, tongVe * 100.0 / tongSucChua) : 0;
         litTyLeLapDay.Text = tyLe.ToString("0.0") + "%";
 
         // 2. Biểu đồ Top Phim
@@ -155,10 +162,10 @@ public partial class AdminThongKe : AdminPage
             sb.AppendLine(string.Join(",",
                 Csv(r["MaDon"]),
                 Csv(r["TenDangNhap"]),
-                Csv(Convert.ToDateTime(r["ThoiGianDat"]).ToString("dd/MM/yyyy HH:mm")),
+                Csv(r["ThoiGianDat"] == DBNull.Value ? "" : Convert.ToDateTime(r["ThoiGianDat"]).ToString("dd/MM/yyyy HH:mm")),
                 Csv(r["TenPhim"]),
                 Csv(r["TenPhong"]),
-                Csv(Convert.ToDateTime(r["GioBatDau"]).ToString("dd/MM/yyyy HH:mm")),
+                Csv(r["GioBatDau"] == DBNull.Value ? "" : Convert.ToDateTime(r["GioBatDau"]).ToString("dd/MM/yyyy HH:mm")),
                 Csv(r["DanhSachGhe"]),
                 Csv(r["DanhSachBapNuoc"]),
                 Csv(r["TongTien"]),
@@ -179,6 +186,8 @@ public partial class AdminThongKe : AdminPage
     static string Csv(object o)
     {
         string s = Convert.ToString(o ?? "");
+        if (s.Length > 0 && (s[0] == '=' || s[0] == '+' || s[0] == '-' || s[0] == '@' || s[0] == '\t' || s[0] == '\r'))
+            s = "'" + s;
         return "\"" + s.Replace("\"", "\"\"") + "\"";
     }
 }

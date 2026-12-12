@@ -69,11 +69,12 @@ public partial class AdminPhim : AdminPage
         if (int.TryParse(hfEditId.Value, out editId) && editId > 0)
         {
             Db.Exec(
-                "UPDATE Phim SET ThuongHieu=@th, TenPhim=@ten, NhanPhim=@nhan, NamPhatHanh=@nam, " +
+                "UPDATE Phim SET ThuongHieu=@th, TenPhim=@ten, TheLoai=@loai, NhanPhim=@nhan, NamPhatHanh=@nam, " +
                 "LopPoster=@lop, ThoiLuong=@tl, DaoDien=@dd, MoTa=@mt, DoTuoi=@tuoi, DuongDanPoster=@poster " +
                 "WHERE MaPhim=@id",
                 Db.P("@th", thuongHieu),
                 Db.P("@ten", txtTen.Text.Trim()),
+                Db.P("@loai", Vn(txtLoai.Text)),
                 Db.P("@nhan", Vn(ddlNhan.SelectedValue)), Db.P("@nam", nam), Db.P("@lop", ddlPoster.SelectedValue),
                 Db.P("@tl", tl), Db.P("@dd", Vn(txtDaoDien.Text)), Db.P("@mt", Vn(txtMoTa.Text)),
                 Db.P("@tuoi", ddlTuoi.SelectedValue), Db.P("@poster", posterVal),
@@ -111,6 +112,9 @@ public partial class AdminPhim : AdminPage
         btnThem.Text = "Thêm phim vào hệ thống";
         btnHuySua.Visible = false;
         txtTen.Text = txtThuongHieu.Text = txtLoai.Text = txtDaoDien.Text = txtNam.Text = txtTL.Text = txtMoTa.Text = txtPoster.Text = "";
+        if (ddlNhan.Items.Count > 0) ddlNhan.SelectedIndex = 0;
+        if (ddlPoster.Items.Count > 0) ddlPoster.SelectedIndex = 0;
+        if (ddlTuoi.Items.Count > 0) ddlTuoi.SelectedIndex = 0;
     }
 
     protected void btnHuySua_Click(object sender, EventArgs e)

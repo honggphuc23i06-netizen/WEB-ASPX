@@ -147,11 +147,14 @@ public static class Db
                 try
                 {
                     using (var cmd = new SqlCommand(
-                        "DECLARE @Expired TABLE (MaDon int); " +
+                        "DECLARE @Expired TABLE (MaDon int, MaCode nvarchar(30) NULL); " +
                         "UPDATE DonDatVe SET TrangThai = 'DaHuy' " +
-                        "OUTPUT INSERTED.MaDon INTO @Expired " +
+                        "OUTPUT INSERTED.MaDon, INSERTED.MaCode INTO @Expired " +
                         "WHERE TrangThai = 'ChoThanhToan' AND ThoiGianDat < DATEADD(MINUTE, -@phut, GETDATE()); " +
-                        "DELETE FROM ChiTietDatVe WHERE MaDon IN (SELECT MaDon FROM @Expired);",
+                        "DELETE FROM ChiTietDatVe WHERE MaDon IN (SELECT MaDon FROM @Expired); " +
+                        "UPDATE mg SET DaDung = CASE WHEN mg.DaDung >= e.Cnt THEN mg.DaDung - e.Cnt ELSE 0 END " +
+                        "FROM dbo.MaGiamGia mg " +
+                        "JOIN (SELECT MaCode, COUNT(*) AS Cnt FROM @Expired WHERE MaCode IS NOT NULL GROUP BY MaCode) e ON e.MaCode = mg.MaCode;",
                         cn, tx))
                     {
                         cmd.Parameters.AddWithValue("@phut", PhutGiuCho);
@@ -161,7 +164,7 @@ public static class Db
                 }
                 catch
                 {
-                    tx.Rollback();
+                    if (tx.Connection != null) tx.Rollback();
                     throw;
                 }
             }
@@ -185,7 +188,8 @@ public static class Db
                         using (var cmdPay = new SqlCommand(
                             "UPDATE DonDatVe SET TrangThai='DaThanhToan', TongTien = TongTien + @phi " +
                             "OUTPUT INSERTED.Username, INSERTED.TongTien " +
-                            "WHERE MaDon=@d AND TrangThai='ChoThanhToan'" + dk,
+                            "WHERE MaDon=@d AND TrangThai='ChoThanhToan' " +
+                            "AND EXISTS (SELECT 1 FROM dbo.SuatChieu s WHERE s.MaSuat = DonDatVe.MaSuat AND s.GioBatDau > GETDATE())" + dk,
                             cn, tx))
                         {
                             cmdPay.Parameters.Add(P("@phi", PhiDichVu));
@@ -226,7 +230,7 @@ public static class Db
                     }
                     catch
                     {
-                        tx.Rollback();
+                        if (tx.Connection != null) tx.Rollback();
                         throw;
                     }
                 }
@@ -241,29 +245,49 @@ public static class Db
                 {
                     try
                     {
-                        int rows;
+                        bool cancelled = false;
+                        string maCode = null;
                         using (var cmdUpd = new SqlCommand(
-                            "UPDATE DonDatVe SET TrangThai='DaHuy' WHERE MaDon=@d AND TrangThai='ChoThanhToan'" + dk,
+                            "UPDATE DonDatVe SET TrangThai='DaHuy' " +
+                            "OUTPUT INSERTED.MaCode " +
+                            "WHERE MaDon=@d AND TrangThai='ChoThanhToan'" + dk,
                             cn, tx))
                         {
                             cmdUpd.Parameters.Add(P("@d", maDon));
                             if (user != null) cmdUpd.Parameters.Add(P("@u", user));
-                            rows = cmdUpd.ExecuteNonQuery();
+                            using (var rd = cmdUpd.ExecuteReader())
+                            {
+                                if (rd.Read())
+                                {
+                                    cancelled = true;
+                                    maCode = rd["MaCode"] == DBNull.Value ? null : Convert.ToString(rd["MaCode"]);
+                                }
+                            }
                         }
-                        if (rows > 0)
+                        if (cancelled)
                         {
                             using (var cmdDel = new SqlCommand("DELETE FROM ChiTietDatVe WHERE MaDon=@d", cn, tx))
                             {
                                 cmdDel.Parameters.Add(P("@d", maDon));
                                 cmdDel.ExecuteNonQuery();
                             }
+                            if (!string.IsNullOrEmpty(maCode))
+                            {
+                                using (var cmdV = new SqlCommand(
+                                    "UPDATE dbo.MaGiamGia SET DaDung = CASE WHEN DaDung > 0 THEN DaDung - 1 ELSE 0 END WHERE MaCode=@c",
+                                    cn, tx))
+                                {
+                                    cmdV.Parameters.Add(P("@c", maCode));
+                                    cmdV.ExecuteNonQuery();
+                                }
+                            }
                         }
                         tx.Commit();
-                        return rows > 0;
+                        return cancelled;
                     }
                     catch
                     {
-                        tx.Rollback();
+                        if (tx.Connection != null) tx.Rollback();
                         throw;
                     }
                 }
@@ -309,6 +333,24 @@ public static class Db
             return null;
         }
 
+        byte[] header = new byte[12];
+        int read = file.InputStream.Read(header, 0, header.Length);
+        file.InputStream.Position = 0;
+        bool validHeader = false;
+        if (read >= 3 && (ext == ".jpg" || ext == ".jpeg"))
+            validHeader = header[0] == 0xFF && header[1] == 0xD8 && header[2] == 0xFF;
+        else if (read >= 8 && ext == ".png")
+            validHeader = header[0] == 0x89 && header[1] == 0x50 && header[2] == 0x4E && header[3] == 0x47;
+        else if (read >= 12 && ext == ".webp")
+            validHeader = header[0] == 0x52 && header[1] == 0x49 && header[2] == 0x46 && header[3] == 0x46
+                       && header[8] == 0x57 && header[9] == 0x45 && header[10] == 0x42 && header[11] == 0x50;
+
+        if (!validHeader)
+        {
+            error = "Nội dung tệp tải lên không phải là ảnh hợp lệ.";
+            return null;
+        }
+
         string safePrefix = System.Text.RegularExpressions.Regex.Replace(prefix ?? "img", "[^a-zA-Z0-9_-]", "");
         string fileName = safePrefix + "-" + DateTime.Now.ToString("yyyyMMddHHmmss") + "-" + Guid.NewGuid().ToString("N").Substring(0, 6) + ext;
         string folder = HttpContext.Current.Server.MapPath("~/Content/images/");
@@ -323,7 +365,24 @@ public class AdminPage : System.Web.UI.Page
     protected override void OnInit(EventArgs e)
     {
         base.OnInit(e);
-        if (Convert.ToString(Session["quyen"]) != "1")
+        string adminUser = Convert.ToString(Session["user"]);
+        if (Convert.ToString(Session["quyen"]) != "1" || string.IsNullOrEmpty(adminUser))
+        {
             Response.Redirect("~/DangNhap.aspx", true);
+            return;
+        }
+
+        DataTable dtAdmin = Db.Query(
+            "SELECT COUNT(*) AS Cnt FROM dbo.Acounts WHERE Username=@u AND Permission=1 AND ISNULL(Lock,0)=0 AND ISNULL(Active,1)=1",
+            Db.P("@u", adminUser));
+        if (dtAdmin.Rows.Count == 0 || Convert.ToInt32(dtAdmin.Rows[0]["Cnt"]) == 0)
+        {
+            Session.Clear();
+            Response.Redirect("~/DangNhap.aspx", true);
+            return;
+        }
+
+        if (Session != null && !string.IsNullOrEmpty(Session.SessionID))
+            ViewStateUserKey = Session.SessionID;
     }
 }

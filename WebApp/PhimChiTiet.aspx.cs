@@ -315,9 +315,9 @@ public partial class PhimChiTiet : Page
                         c.Parameters.AddWithValue("@g", id);
                         c.Parameters.AddWithValue("@p", maPhong);
                         object loai = c.ExecuteScalar();
-                        if (loai == null) throw new InvalidOperationException("Ghế #" + id + " không tồn tại trong phòng chiếu.");
+                        if (loai == null || loai == DBNull.Value) throw new InvalidOperationException("Ghế #" + id + " không tồn tại trong phòng chiếu.");
 
-                        int gv = Db.GiaGhe(giaSuat, (string)loai);
+                        int gv = Db.GiaGhe(giaSuat, Convert.ToString(loai));
                         giaCacGhe.Add(gv);
                         tongTienGhe = checked(tongTienGhe + gv);
                     }
@@ -385,7 +385,7 @@ public partial class PhimChiTiet : Page
                 }
                 catch (SqlException ex)
                 {
-                    tx.Rollback();
+                    if (tx.Connection != null) tx.Rollback();
                     // Mã lỗi 2627 / 2601: Ràng buộc UNIQUE (MaSuat, MaGhe) bị vi phạm khi 2 khách đặt cùng 1 ghế
                     if (ex.Number == 2627 || ex.Number == 2601)
                     {
@@ -399,7 +399,7 @@ public partial class PhimChiTiet : Page
                 }
                 catch (Exception ex)
                 {
-                    tx.Rollback();
+                    if (tx.Connection != null) tx.Rollback();
                     System.Diagnostics.Debug.WriteLine("Loi xu ly dat ve: " + ex.Message);
                     lblMsg.Text = "Đã xảy ra lỗi khi xử lý đơn đặt vé. Vui lòng thử lại.";
                 }
@@ -446,7 +446,7 @@ public partial class PhimChiTiet : Page
             var sb = new StringBuilder();
             foreach (DataRow r in dt.Rows)
             {
-                int sao = Convert.ToInt32(r["SoSao"]);
+                int sao = Math.Max(0, Math.Min(5, Convert.ToInt32(r["SoSao"])));
                 sum += sao;
                 string stars = new string('★', sao) + new string('☆', 5 - sao);
                 sb.Append("<div style='padding:12px 0; border-bottom:1px solid var(--line);'>");

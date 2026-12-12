@@ -46,6 +46,17 @@ public partial class DangNhap : Page
 
         string ip = Request.UserHostAddress ?? "local";
         string key = input.ToLowerInvariant() + "|" + ip;
+        if (_attempts.Count > 1000)
+        {
+            foreach (var kv in _attempts)
+            {
+                if (!kv.Value.LockedUntil.HasValue || kv.Value.LockedUntil.Value <= DateTime.Now)
+                {
+                    LoginAttempt tmp;
+                    _attempts.TryRemove(kv.Key, out tmp);
+                }
+            }
+        }
         LoginAttempt st;
         if (_attempts.TryGetValue(key, out st) && st.LockedUntil.HasValue && st.LockedUntil.Value > DateTime.Now)
         {
@@ -99,7 +110,14 @@ public partial class DangNhap : Page
         Session["quyen"] = Convert.ToInt32(r["QuyenHan"]);
 
         string back = Request.QueryString["returnUrl"];
-        bool noiBo = !string.IsNullOrEmpty(back) && back.StartsWith("/") && !back.StartsWith("//") && !back.StartsWith("/\\");
+        Uri relUri;
+        bool noiBo = !string.IsNullOrEmpty(back)
+            && back.StartsWith("/")
+            && !back.StartsWith("//")
+            && !back.StartsWith("/\\")
+            && back.IndexOf('\r') < 0
+            && back.IndexOf('\n') < 0
+            && Uri.TryCreate(back, UriKind.Relative, out relUri);
         if (noiBo) Response.Redirect(back);
         else if (Convert.ToInt32(r["QuyenHan"]) == 1) Response.Redirect("~/Admin/ThongKe.aspx");
         else Response.Redirect("~/Default.aspx");

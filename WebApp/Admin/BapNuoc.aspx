@@ -41,7 +41,7 @@
             <ItemTemplate>
                 <tr>
                     <td><%# Eval("MaSP") %></td>
-                    <td><img src='<%# ResolveUrl(string.IsNullOrWhiteSpace(Convert.ToString(Eval("DuongDanAnh"))) ? "~/Content/images/combo-bap-nuoc.png" : Convert.ToString(Eval("DuongDanAnh"))) %>' alt='' style='width:46px;height:46px;object-fit:cover;border-radius:4px;border:1px solid #444;' onerror="this.src='<%# ResolveUrl("~/Content/images/combo-bap-nuoc.png") %>'" /></td>
+                    <td><img src='<%# System.Web.HttpUtility.HtmlAttributeEncode(ResolveUrl(string.IsNullOrWhiteSpace(Convert.ToString(Eval("DuongDanAnh"))) ? "~/Content/images/combo-bap-nuoc.png" : Convert.ToString(Eval("DuongDanAnh")))) %>' alt='' style='width:46px;height:46px;object-fit:cover;border-radius:4px;border:1px solid #444;' onerror="this.src='<%# ResolveUrl("~/Content/images/combo-bap-nuoc.png") %>'" /></td>
                     <td><strong><%#: Eval("TenSP") %></strong></td>
                     <td><span class="badge b-hot"><%# Db.LoaiSPText(Eval("Loai")) %></span></td>
                     <td><%# Eval("Gia", "{0:N0}") %>đ</td>

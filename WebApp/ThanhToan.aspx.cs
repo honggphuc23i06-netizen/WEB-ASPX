@@ -95,6 +95,7 @@ public partial class ThanhToan : Page
             return;
         }
 
+        bool redirectLichSu = false;
         string user = (string)Session["user"];
         using (var cn = new SqlConnection(Db.ConnStr))
         {
@@ -103,6 +104,7 @@ public partial class ThanhToan : Page
             {
                 try
                 {
+                    bool donFound = false;
                     int tongHienTai = 0;
                     string maCu = null;
                     using (var cmdDon = new SqlCommand(
@@ -112,90 +114,102 @@ public partial class ThanhToan : Page
                         cmdDon.Parameters.AddWithValue("@u", user);
                         using (var rd = cmdDon.ExecuteReader())
                         {
-                            if (!rd.Read())
+                            if (rd.Read())
                             {
-                                tx.Rollback();
-                                Response.Redirect("~/LichSuDat.aspx", true);
-                                return;
+                                donFound = true;
+                                tongHienTai = Convert.ToInt32(rd["TongTien"]);
+                                maCu = rd["MaCode"] == DBNull.Value ? null : Convert.ToString(rd["MaCode"]);
                             }
-                            tongHienTai = Convert.ToInt32(rd["TongTien"]);
-                            maCu = rd["MaCode"] == DBNull.Value ? null : Convert.ToString(rd["MaCode"]);
                         }
                     }
 
-                    if (!string.IsNullOrEmpty(maCu))
+                    if (!donFound)
+                    {
+                        tx.Rollback();
+                        redirectLichSu = true;
+                    }
+                    else if (!string.IsNullOrEmpty(maCu))
                     {
                         tx.Rollback();
                         lblVoucherMsg.Text = "⚠️ Đơn vé này đã áp dụng mã " + Db.H(maCu) + " rồi.";
                         lblVoucherMsg.ForeColor = System.Drawing.Color.OrangeRed;
-                        LoadDonHang();
-                        return;
                     }
-
-                    string loaiGiam = null;
-                    int giaTri = 0, donToiThieu = 0;
-                    using (var cmdV = new SqlCommand(
-                        "SELECT LoaiGiam, GiaTri, DonToiThieu FROM dbo.MaGiamGia WITH (UPDLOCK, HOLDLOCK) " +
-                        "WHERE MaCode=@c AND HoatDong=1 AND HanSuDung >= GETDATE() AND DaDung < SoLuotToiDa", cn, tx))
+                    else
                     {
-                        cmdV.Parameters.AddWithValue("@c", code);
-                        using (var rd = cmdV.ExecuteReader())
+                        bool voucherFound = false;
+                        string loaiGiam = null;
+                        int giaTri = 0, donToiThieu = 0;
+                        using (var cmdV = new SqlCommand(
+                            "SELECT LoaiGiam, GiaTri, DonToiThieu FROM dbo.MaGiamGia WITH (UPDLOCK, HOLDLOCK) " +
+                            "WHERE MaCode=@c AND HoatDong=1 AND HanSuDung >= GETDATE() AND DaDung < SoLuotToiDa", cn, tx))
                         {
-                            if (!rd.Read())
+                            cmdV.Parameters.AddWithValue("@c", code);
+                            using (var rd = cmdV.ExecuteReader())
                             {
-                                tx.Rollback();
-                                lblVoucherMsg.Text = "⚠️ Mã giảm giá không tồn tại, đã hết hạn hoặc hết lượt sử dụng.";
-                                lblVoucherMsg.ForeColor = System.Drawing.Color.OrangeRed;
-                                LoadDonHang();
-                                return;
+                                if (rd.Read())
+                                {
+                                    voucherFound = true;
+                                    loaiGiam = Convert.ToString(rd["LoaiGiam"]);
+                                    giaTri = Convert.ToInt32(rd["GiaTri"]);
+                                    donToiThieu = Convert.ToInt32(rd["DonToiThieu"]);
+                                }
                             }
-                            loaiGiam = Convert.ToString(rd["LoaiGiam"]);
-                            giaTri = Convert.ToInt32(rd["GiaTri"]);
-                            donToiThieu = Convert.ToInt32(rd["DonToiThieu"]);
+                        }
+
+                        if (!voucherFound)
+                        {
+                            tx.Rollback();
+                            lblVoucherMsg.Text = "⚠️ Mã giảm giá không tồn tại, đã hết hạn hoặc hết lượt sử dụng.";
+                            lblVoucherMsg.ForeColor = System.Drawing.Color.OrangeRed;
+                        }
+                        else if (tongHienTai < donToiThieu)
+                        {
+                            tx.Rollback();
+                            lblVoucherMsg.Text = "⚠️ Mã " + Db.H(code) + " chỉ áp dụng cho đơn từ " + donToiThieu.ToString("N0") + "đ trở lên.";
+                            lblVoucherMsg.ForeColor = System.Drawing.Color.OrangeRed;
+                        }
+                        else
+                        {
+                            int tienGiam = loaiGiam == "PhanTram"
+                                ? (int)Math.Round(tongHienTai * giaTri / 100.0)
+                                : Math.Min(giaTri, tongHienTai);
+
+                            using (var cmdUpdDon = new SqlCommand(
+                                "UPDATE dbo.DonDatVe SET MaCode=@c, TienGiam=@g, TongTien = CASE WHEN TongTien >= @g THEN TongTien - @g ELSE 0 END " +
+                                "WHERE MaDon=@d AND Username=@u AND TrangThai='ChoThanhToan'", cn, tx))
+                            {
+                                cmdUpdDon.Parameters.AddWithValue("@c", code);
+                                cmdUpdDon.Parameters.AddWithValue("@g", tienGiam);
+                                cmdUpdDon.Parameters.AddWithValue("@d", maDon);
+                                cmdUpdDon.Parameters.AddWithValue("@u", user);
+                                cmdUpdDon.ExecuteNonQuery();
+                            }
+
+                            using (var cmdUpdV = new SqlCommand(
+                                "UPDATE dbo.MaGiamGia SET DaDung = DaDung + 1 WHERE MaCode=@c", cn, tx))
+                            {
+                                cmdUpdV.Parameters.AddWithValue("@c", code);
+                                cmdUpdV.ExecuteNonQuery();
+                            }
+
+                            tx.Commit();
+                            lblVoucherMsg.Text = "✓ Áp dụng mã " + Db.H(code) + " thành công! Giảm " + tienGiam.ToString("N0") + "đ.";
+                            lblVoucherMsg.ForeColor = System.Drawing.Color.LimeGreen;
                         }
                     }
-
-                    if (tongHienTai < donToiThieu)
-                    {
-                        tx.Rollback();
-                        lblVoucherMsg.Text = "⚠️ Mã " + Db.H(code) + " chỉ áp dụng cho đơn từ " + donToiThieu.ToString("N0") + "đ trở lên.";
-                        lblVoucherMsg.ForeColor = System.Drawing.Color.OrangeRed;
-                        LoadDonHang();
-                        return;
-                    }
-
-                    int tienGiam = loaiGiam == "PhanTram"
-                        ? (int)Math.Round(tongHienTai * giaTri / 100.0)
-                        : Math.Min(giaTri, tongHienTai);
-
-                    using (var cmdUpdDon = new SqlCommand(
-                        "UPDATE dbo.DonDatVe SET MaCode=@c, TienGiam=@g, TongTien = CASE WHEN TongTien >= @g THEN TongTien - @g ELSE 0 END " +
-                        "WHERE MaDon=@d AND Username=@u AND TrangThai='ChoThanhToan'", cn, tx))
-                    {
-                        cmdUpdDon.Parameters.AddWithValue("@c", code);
-                        cmdUpdDon.Parameters.AddWithValue("@g", tienGiam);
-                        cmdUpdDon.Parameters.AddWithValue("@d", maDon);
-                        cmdUpdDon.Parameters.AddWithValue("@u", user);
-                        cmdUpdDon.ExecuteNonQuery();
-                    }
-
-                    using (var cmdUpdV = new SqlCommand(
-                        "UPDATE dbo.MaGiamGia SET DaDung = DaDung + 1 WHERE MaCode=@c", cn, tx))
-                    {
-                        cmdUpdV.Parameters.AddWithValue("@c", code);
-                        cmdUpdV.ExecuteNonQuery();
-                    }
-
-                    tx.Commit();
-                    lblVoucherMsg.Text = "✓ Áp dụng mã " + Db.H(code) + " thành công! Giảm " + tienGiam.ToString("N0") + "đ.";
-                    lblVoucherMsg.ForeColor = System.Drawing.Color.LimeGreen;
                 }
                 catch
                 {
-                    tx.Rollback();
+                    if (tx.Connection != null) tx.Rollback();
                     throw;
                 }
             }
+        }
+
+        if (redirectLichSu)
+        {
+            Response.Redirect("~/LichSuDat.aspx", true);
+            return;
         }
 
         LoadDonHang();
@@ -260,7 +274,7 @@ public partial class ThanhToan : Page
                 try
                 {
                     using (var chk = new SqlCommand(
-                        "SELECT COUNT(*) FROM DonDatVe WHERE MaDon=@d AND Username=@u AND TrangThai='ChoThanhToan'", cn, tx))
+                        "SELECT COUNT(*) FROM DonDatVe WITH (UPDLOCK, HOLDLOCK) WHERE MaDon=@d AND Username=@u AND TrangThai='ChoThanhToan'", cn, tx))
                     {
                         chk.Parameters.AddWithValue("@d", maDon);
                         chk.Parameters.AddWithValue("@u", user);
@@ -281,22 +295,33 @@ public partial class ThanhToan : Page
                             if (!int.TryParse(Request.Form["sl" + maSP], out sl) || sl <= 0 || sl > Db.MaxSoLuongBapNuoc) continue;
                             int donGia = Db.GiaBan(r);
 
-                            object existingId;
+                            int existingId = 0;
+                            int existingSl = 0;
                             using (var cmdDa = new SqlCommand(
-                                "SELECT MaCTBN FROM ChiTietBapNuoc WHERE MaDon=@d AND ID_P=@sp", cn, tx))
+                                "SELECT MaCTBN, SoLuong FROM ChiTietBapNuoc WHERE MaDon=@d AND ID_P=@sp", cn, tx))
                             {
                                 cmdDa.Parameters.AddWithValue("@d", maDon);
                                 cmdDa.Parameters.AddWithValue("@sp", maSP);
-                                existingId = cmdDa.ExecuteScalar();
+                                using (var rd = cmdDa.ExecuteReader())
+                                {
+                                    if (rd.Read())
+                                    {
+                                        existingId = Convert.ToInt32(rd["MaCTBN"]);
+                                        existingSl = Convert.ToInt32(rd["SoLuong"]);
+                                    }
+                                }
                             }
 
-                            if (existingId != null && existingId != DBNull.Value)
+                            if (existingId > 0)
                             {
+                                int addSl = Math.Min(sl, Math.Max(0, Db.MaxSoLuongBapNuoc - existingSl));
+                                if (addSl <= 0) continue;
+                                sl = addSl;
                                 using (var cmdUpd = new SqlCommand(
                                     "UPDATE ChiTietBapNuoc SET SoLuong = SoLuong + @sl WHERE MaCTBN=@id", cn, tx))
                                 {
                                     cmdUpd.Parameters.AddWithValue("@sl", sl);
-                                    cmdUpd.Parameters.AddWithValue("@id", Convert.ToInt32(existingId));
+                                    cmdUpd.Parameters.AddWithValue("@id", existingId);
                                     cmdUpd.ExecuteNonQuery();
                                 }
                             }
@@ -324,16 +349,20 @@ public partial class ThanhToan : Page
                                 cmdTot.Parameters.AddWithValue("@t", tongThem);
                                 cmdTot.Parameters.AddWithValue("@d", maDon);
                                 cmdTot.Parameters.AddWithValue("@u", user);
-                                cmdTot.ExecuteNonQuery();
+                                if (cmdTot.ExecuteNonQuery() == 0)
+                                {
+                                    tx.Rollback();
+                                    orderInvalid = true;
+                                }
                             }
                         }
 
-                        tx.Commit();
+                        if (!orderInvalid) tx.Commit();
                     }
                 }
                 catch
                 {
-                    tx.Rollback();
+                    if (tx.Connection != null) tx.Rollback();
                     throw;
                 }
             }

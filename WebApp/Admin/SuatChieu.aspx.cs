@@ -69,8 +69,14 @@ public partial class AdminSuatChieu : AdminPage
             return;
         }
 
-        long maPhim = Convert.ToInt64(ddlPhim.SelectedValue);
-        int maPhong = Convert.ToInt32(ddlPhong.SelectedValue);
+        long maPhim;
+        int maPhong;
+        if (!long.TryParse(ddlPhim.SelectedValue, out maPhim) || !int.TryParse(ddlPhong.SelectedValue, out maPhong))
+        {
+            lblMsg.Text = "Phim hoặc phòng chiếu không hợp lệ.";
+            lblMsg.CssClass = "msg full err";
+            return;
+        }
         string dinhDang = ddlDinhDang.SelectedValue;
 
         // Lấy thời lượng phim (mặc định 120 phút nếu chưa có) để kiểm tra trùng lịch phòng chiếu
@@ -115,6 +121,19 @@ public partial class AdminSuatChieu : AdminPage
 
                     if (isEdit)
                     {
+                        using (var cmdBooked = new SqlCommand(
+                            "SELECT (SELECT COUNT(*) FROM ChiTietDatVe WHERE MaSuat=@ms) + (SELECT COUNT(*) FROM DonDatVe WHERE MaSuat=@ms AND TrangThai IN ('ChoThanhToan','DaThanhToan'))",
+                            cn, tx))
+                        {
+                            cmdBooked.Parameters.AddWithValue("@ms", editId);
+                            if (Convert.ToInt32(cmdBooked.ExecuteScalar()) > 0)
+                            {
+                                tx.Rollback();
+                                lblMsg.Text = "Không thể chỉnh sửa suất chiếu đã có đơn đặt vé!";
+                                lblMsg.CssClass = "msg full err";
+                                return;
+                            }
+                        }
                         using (var cmdUpd = new SqlCommand(
                             "UPDATE SuatChieu SET ID_P=@p, MaPhong=@ph, GioBatDau=@gio, DinhDang=@dd, GiaVe=@gv WHERE MaSuat=@ms", cn, tx))
                         {
@@ -154,7 +173,7 @@ public partial class AdminSuatChieu : AdminPage
                 }
                 catch
                 {
-                    tx.Rollback();
+                    if (tx.Connection != null) tx.Rollback();
                     throw;
                 }
             }
@@ -183,6 +202,9 @@ public partial class AdminSuatChieu : AdminPage
         btnHuySua.Visible = false;
         txtGioBatDau.Text = "";
         txtGiaVe.Text = "90000";
+        if (ddlPhim.Items.Count > 0) ddlPhim.SelectedIndex = 0;
+        if (ddlPhong.Items.Count > 0) ddlPhong.SelectedIndex = 0;
+        if (ddlDinhDang.Items.Count > 0) ddlDinhDang.SelectedIndex = 0;
     }
 
     protected void btnHuySua_Click(object sender, EventArgs e)
@@ -207,7 +229,7 @@ public partial class AdminSuatChieu : AdminPage
                 if (ddlPhim.Items.FindByValue(pId) != null) ddlPhim.SelectedValue = pId;
                 string phId = Convert.ToString(r["MaPhong"]);
                 if (ddlPhong.Items.FindByValue(phId) != null) ddlPhong.SelectedValue = phId;
-                txtGioBatDau.Text = ((DateTime)r["GioBatDau"]).ToString("yyyy-MM-ddTHH:mm");
+                txtGioBatDau.Text = r["GioBatDau"] == DBNull.Value ? "" : ((DateTime)r["GioBatDau"]).ToString("yyyy-MM-ddTHH:mm");
                 string dd = Convert.ToString(r["DinhDang"]);
                 if (ddlDinhDang.Items.FindByValue(dd) != null) ddlDinhDang.SelectedValue = dd;
                 txtGiaVe.Text = Convert.ToString(r["GiaVe"]);

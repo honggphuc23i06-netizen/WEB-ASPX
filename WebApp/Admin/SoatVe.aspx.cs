@@ -71,14 +71,15 @@ public partial class AdminSoatVe : AdminPage
         litMaDon.Text = maDon.ToString();
         litKhach.Text = Db.H(r["Username"]);
         litPhim.Text = Db.H(r["TenPhim"]);
-        litSuat.Text = Db.H(r["TenPhong"]) + " · " + Convert.ToDateTime(r["GioBatDau"]).ToString("HH:mm dd/MM/yyyy");
+        litSuat.Text = Db.H(r["TenPhong"]) + " · " + (r["GioBatDau"] == DBNull.Value ? "" : Convert.ToDateTime(r["GioBatDau"]).ToString("HH:mm dd/MM/yyyy"));
         litGhe.Text = Db.H(r["DanhSachGhe"]);
         string bap = Convert.ToString(r["DanhSachBapNuoc"]);
         litBap.Text = string.IsNullOrEmpty(bap) ? "Không có" : Db.H(bap);
-        litTien.Text = Convert.ToInt32(r["TongTien"]).ToString("N0") + "đ";
+        litTien.Text = (r["TongTien"] == DBNull.Value ? 0 : Convert.ToInt32(r["TongTien"])).ToString("N0") + "đ";
 
         string tt = Convert.ToString(r["TrangThai"]);
         bool daCheckIn = Convert.ToBoolean(r["DaCheckIn"]);
+        bool quaHanSuat = r["GioBatDau"] != DBNull.Value && Convert.ToDateTime(r["GioBatDau"]).AddHours(3) < DateTime.Now;
 
         if (tt != "DaThanhToan")
         {
@@ -92,6 +93,13 @@ public partial class AdminSoatVe : AdminPage
             string luc = r["ThoiGianCheckIn"] == DBNull.Value ? "" : Convert.ToDateTime(r["ThoiGianCheckIn"]).ToString("HH:mm:ss dd/MM/yyyy");
             litBadgeTrangThai.Text = "<span class='badge b-hot' style='position:static;background:#d92d20;'>⛔ ĐÃ SỬ DỤNG</span>";
             lblMsg.Text = "⛔ CẢNH BÁO: Vé #ZNP-" + maDon + " đã được Check-in vào rạp lúc " + luc + " (không thể dùng lại lần 2)!";
+            lblMsg.CssClass = "msg full err";
+            btnCheckIn.Visible = false;
+        }
+        else if (quaHanSuat)
+        {
+            litBadgeTrangThai.Text = "<span class='badge b-hot' style='position:static;background:#6b7280;'>⌛ ĐÃ QUA SUẤT CHIẾU</span>";
+            lblMsg.Text = "⛔ Vé #ZNP-" + maDon + " thuộc suất chiếu đã kết thúc, không thể Check-in!";
             lblMsg.CssClass = "msg full err";
             btnCheckIn.Visible = false;
         }

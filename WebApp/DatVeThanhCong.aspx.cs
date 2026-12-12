@@ -12,7 +12,7 @@ public partial class DatVeThanhCong : System.Web.UI.Page
 
         if (!IsPostBack)
         {
-            DataTable dt = Db.Query(Db.DonSelect + "WHERE d.MaDon=@id AND d.Username=@u",
+            DataTable dt = Db.Query(Db.DonSelect + "WHERE d.MaDon=@id AND d.Username=@u AND d.TrangThai='DaThanhToan'",
                 Db.P("@id", maDon), Db.P("@u", (string)Session["user"]));
             if (dt.Rows.Count == 0) { Response.Redirect("~/LichSuDat.aspx", true); return; }
             if (dt.Rows.Count > 0)

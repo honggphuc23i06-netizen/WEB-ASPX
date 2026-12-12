@@ -99,6 +99,7 @@ public partial class BapNuoc : Page
 
         int tongThem = 0;
         bool coMon = false;
+        bool ok = false;
         using (var cn = new SqlConnection(Db.ConnStr))
         {
             cn.Open();
@@ -106,95 +107,131 @@ public partial class BapNuoc : Page
             {
                 try
                 {
+                    bool orderValid;
                     using (var cmdDon = new SqlCommand(
-                        "SELECT COUNT(*) FROM DonDatVe WHERE MaDon=@d AND Username=@u AND TrangThai='ChoThanhToan'", cn, tx))
+                        "SELECT COUNT(*) FROM DonDatVe WITH (UPDLOCK, HOLDLOCK) WHERE MaDon=@d AND Username=@u AND TrangThai='ChoThanhToan'", cn, tx))
                     {
                         cmdDon.Parameters.AddWithValue("@d", maDon);
                         cmdDon.Parameters.AddWithValue("@u", user);
-                        if (Convert.ToInt32(cmdDon.ExecuteScalar()) == 0)
-                        {
-                            tx.Rollback();
-                            lblMsg.Text = "Đơn không hợp lệ, đã hết hạn giữ chỗ hoặc đã thanh toán.";
-                            BuildList(); BuildDonList();
-                            return;
-                        }
+                        orderValid = Convert.ToInt32(cmdDon.ExecuteScalar()) > 0;
                     }
 
-                    foreach (DataRow r in sp.Rows)
-                    {
-                        int maSP = (int)r["MaSP"];
-                        int sl;
-                        if (!int.TryParse(Request.Form["sl" + maSP], out sl) || sl <= 0) continue;
-                        if (sl > Db.MaxSoLuongBapNuoc)
-                        {
-                            tx.Rollback();
-                            lblMsg.Text = "Số lượng mỗi món tối đa là " + Db.MaxSoLuongBapNuoc + ".";
-                            BuildList(); BuildDonList();
-                            return;
-                        }
-                        coMon = true;
-                        int donGia = Db.GiaBan(r);
-
-                        object existingId;
-                        using (var cmdDa = new SqlCommand(
-                            "SELECT MaCTBN FROM ChiTietBapNuoc WHERE MaDon=@d AND ID_P=@sp", cn, tx))
-                        {
-                            cmdDa.Parameters.AddWithValue("@d", maDon);
-                            cmdDa.Parameters.AddWithValue("@sp", maSP);
-                            existingId = cmdDa.ExecuteScalar();
-                        }
-
-                        if (existingId != null && existingId != DBNull.Value)
-                        {
-                            using (var cmdUpd = new SqlCommand(
-                                "UPDATE ChiTietBapNuoc SET SoLuong = SoLuong + @sl WHERE MaCTBN=@id", cn, tx))
-                            {
-                                cmdUpd.Parameters.AddWithValue("@sl", sl);
-                                cmdUpd.Parameters.AddWithValue("@id", Convert.ToInt32(existingId));
-                                cmdUpd.ExecuteNonQuery();
-                            }
-                        }
-                        else
-                        {
-                            using (var cmdIns = new SqlCommand(
-                                "INSERT INTO ChiTietBapNuoc (MaDon, ID_P, SoLuong, DonGia) VALUES (@d, @sp, @sl, @g)", cn, tx))
-                            {
-                                cmdIns.Parameters.AddWithValue("@d", maDon);
-                                cmdIns.Parameters.AddWithValue("@sp", maSP);
-                                cmdIns.Parameters.AddWithValue("@sl", sl);
-                                cmdIns.Parameters.AddWithValue("@g", donGia);
-                                cmdIns.ExecuteNonQuery();
-                            }
-                        }
-
-                        tongThem = checked(tongThem + checked(sl * donGia));
-                    }
-
-                    if (!coMon)
+                    if (!orderValid)
                     {
                         tx.Rollback();
-                        lblMsg.Text = "Vui lòng chọn ít nhất một món.";
-                        BuildList(); BuildDonList();
-                        return;
+                        lblMsg.Text = "Đơn không hợp lệ, đã hết hạn giữ chỗ hoặc đã thanh toán.";
                     }
-
-                    using (var cmdTot = new SqlCommand(
-                        "UPDATE DonDatVe SET TongTien = TongTien + @t WHERE MaDon=@d AND Username=@u AND TrangThai='ChoThanhToan'", cn, tx))
+                    else
                     {
-                        cmdTot.Parameters.AddWithValue("@t", tongThem);
-                        cmdTot.Parameters.AddWithValue("@d", maDon);
-                        cmdTot.Parameters.AddWithValue("@u", user);
-                        cmdTot.ExecuteNonQuery();
-                    }
+                        bool limitExceeded = false;
+                        foreach (DataRow r in sp.Rows)
+                        {
+                            int maSP = (int)r["MaSP"];
+                            int sl;
+                            if (!int.TryParse(Request.Form["sl" + maSP], out sl) || sl <= 0) continue;
+                            if (sl > Db.MaxSoLuongBapNuoc)
+                            {
+                                tx.Rollback();
+                                lblMsg.Text = "Số lượng mỗi món tối đa là " + Db.MaxSoLuongBapNuoc + ".";
+                                limitExceeded = true;
+                                break;
+                            }
+                            coMon = true;
+                            int donGia = Db.GiaBan(r);
 
-                    tx.Commit();
+                            int existingId = 0;
+                            int existingSl = 0;
+                            using (var cmdDa = new SqlCommand(
+                                "SELECT MaCTBN, SoLuong FROM ChiTietBapNuoc WHERE MaDon=@d AND ID_P=@sp", cn, tx))
+                            {
+                                cmdDa.Parameters.AddWithValue("@d", maDon);
+                                cmdDa.Parameters.AddWithValue("@sp", maSP);
+                                using (var rd = cmdDa.ExecuteReader())
+                                {
+                                    if (rd.Read())
+                                    {
+                                        existingId = Convert.ToInt32(rd["MaCTBN"]);
+                                        existingSl = Convert.ToInt32(rd["SoLuong"]);
+                                    }
+                                }
+                            }
+
+                            if (existingId > 0)
+                            {
+                                if (existingSl + sl > Db.MaxSoLuongBapNuoc)
+                                {
+                                    tx.Rollback();
+                                    lblMsg.Text = "Tổng số lượng mỗi món tối đa là " + Db.MaxSoLuongBapNuoc + ".";
+                                    limitExceeded = true;
+                                    break;
+                                }
+                                using (var cmdUpd = new SqlCommand(
+                                    "UPDATE ChiTietBapNuoc SET SoLuong = SoLuong + @sl WHERE MaCTBN=@id", cn, tx))
+                                {
+                                    cmdUpd.Parameters.AddWithValue("@sl", sl);
+                                    cmdUpd.Parameters.AddWithValue("@id", existingId);
+                                    cmdUpd.ExecuteNonQuery();
+                                }
+                            }
+                            else
+                            {
+                                using (var cmdIns = new SqlCommand(
+                                    "INSERT INTO ChiTietBapNuoc (MaDon, ID_P, SoLuong, DonGia) VALUES (@d, @sp, @sl, @g)", cn, tx))
+                                {
+                                    cmdIns.Parameters.AddWithValue("@d", maDon);
+                                    cmdIns.Parameters.AddWithValue("@sp", maSP);
+                                    cmdIns.Parameters.AddWithValue("@sl", sl);
+                                    cmdIns.Parameters.AddWithValue("@g", donGia);
+                                    cmdIns.ExecuteNonQuery();
+                                }
+                            }
+
+                            tongThem = checked(tongThem + checked(sl * donGia));
+                        }
+
+                        if (!limitExceeded)
+                        {
+                            if (!coMon)
+                            {
+                                tx.Rollback();
+                                lblMsg.Text = "Vui lòng chọn ít nhất một món.";
+                            }
+                            else
+                            {
+                                using (var cmdTot = new SqlCommand(
+                                    "UPDATE DonDatVe SET TongTien = TongTien + @t WHERE MaDon=@d AND Username=@u AND TrangThai='ChoThanhToan'", cn, tx))
+                                {
+                                    cmdTot.Parameters.AddWithValue("@t", tongThem);
+                                    cmdTot.Parameters.AddWithValue("@d", maDon);
+                                    cmdTot.Parameters.AddWithValue("@u", user);
+                                    if (cmdTot.ExecuteNonQuery() == 0)
+                                    {
+                                        tx.Rollback();
+                                        lblMsg.Text = "Đơn không hợp lệ, đã hết hạn giữ chỗ hoặc đã thanh toán.";
+                                    }
+                                    else
+                                    {
+                                        tx.Commit();
+                                        ok = true;
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
                 catch
                 {
-                    tx.Rollback();
+                    if (tx.Connection != null) tx.Rollback();
                     throw;
                 }
             }
+        }
+
+        if (!ok)
+        {
+            BuildList();
+            BuildDonList();
+            return;
         }
 
         Response.Redirect("~/ThanhToan.aspx?madon=" + maDon, true);
