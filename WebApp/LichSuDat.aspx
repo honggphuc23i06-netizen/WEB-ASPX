@@ -195,7 +195,7 @@
                         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px;">
                             <div>
                                 <span class="muted" style="font-size: 12px;">Ghế Đã Đặt</span>
-                                <p style="margin: 4px 0 0 0;"><span class="seat-badge"><%#: Eval("DanhSachGhe") %></span></p>
+                                <p style="margin: 4px 0 0 0;"><%# string.IsNullOrWhiteSpace(Convert.ToString(Eval("DanhSachGhe"))) ? "<span class='muted' style='font-size:13px;font-style:italic;'>Đã giải phóng ghế</span>" : "<span class='seat-badge'>" + Db.H(Eval("DanhSachGhe")) + "</span>" %></p>
                             </div>
                             <div>
                                 <span class="muted" style="font-size: 12px;">Tổng Thanh Toán</span>

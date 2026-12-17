@@ -65,8 +65,8 @@ a {
 .bar {
     display: flex;
     align-items: center;
-    gap: 24px;
-    height: 64px;
+    gap: 18px;
+    min-height: 64px;
 }
 
 .logo {
@@ -74,8 +74,8 @@ a {
     align-items: center;
     gap: 8px;
     font-weight: 900;
-    letter-spacing: 3px;
-    font-size: 20px;
+    letter-spacing: 2.5px;
+    font-size: 19px;
     color: var(--r);
     white-space: nowrap;
     flex-shrink: 0;
@@ -85,7 +85,7 @@ a {
 nav {
     display: flex;
     align-items: center;
-    gap: 28px;
+    gap: 18px;
     flex: 1;
     flex-wrap: nowrap;
     min-width: 0;
@@ -93,9 +93,9 @@ nav {
 
     nav a {
         color: #ddd;
-        font-size: 13px;
+        font-size: 12.5px;
         font-weight: 700;
-        letter-spacing: 1.2px;
+        letter-spacing: 0.8px;
         text-transform: uppercase;
         white-space: nowrap;
         flex-shrink: 0;
@@ -161,12 +161,10 @@ nav {
 .acct {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
     margin-left: auto;
     flex-shrink: 0;
     white-space: nowrap;
-}
-    gap: 10px
 }
 
 .hello {
@@ -1435,12 +1433,13 @@ label {
     color: var(--mut)
 }
 
-input[type=text], input[type=password], select, textarea {
+input[type=text], input[type=password], input[type=email], input[type=tel], input[type=search], input[type=number], input[type=date], input[type=datetime-local], select, textarea {
     width: 100%;
     background: var(--card2);
     border: 1px solid var(--line);
     border-radius: 3px;
     color: var(--txt);
+    color-scheme: dark;
     padding: 10px 12px;
     font-size: 15px;
     font-family: inherit
@@ -1537,28 +1536,27 @@ input[type=text], input[type=password], select, textarea {
 .subnav {
     display: flex;
     align-items: center;
-    gap: 10px;
+    flex-wrap: wrap;
+    gap: 8px;
     margin: 26px 0 24px 0;
-    padding: 8px 12px;
+    padding: 8px 10px;
     background: #0d0d12;
     border: 1px solid #22222c;
     border-radius: 10px;
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
-    overflow-x: auto;
-    white-space: nowrap;
 }
 
     .subnav a {
         display: inline-flex;
         align-items: center;
-        gap: 7px;
-        padding: 9px 18px;
+        gap: 6px;
+        padding: 8px 13px;
         background: #17171f;
         color: #aaa;
-        font-size: 12.5px;
+        font-size: 12px;
         font-weight: 600;
         text-transform: uppercase;
-        letter-spacing: 0.8px;
+        letter-spacing: 0.6px;
         border-radius: 7px;
         border: 1px solid rgba(255, 255, 255, 0.05);
         text-decoration: none;
@@ -1743,6 +1741,11 @@ nav a { transition: color .2s ease; }
 .feat h4 { font-size: 13px; }
 .feat p { line-height: 1.7; }
 .foot { border-color: #242429; background: #060607; }
+@media(max-width:1180px) {
+    .bar { height: auto; min-height: 68px; padding-top: 10px; padding-bottom: 10px; flex-wrap: wrap; row-gap: 8px; }
+    nav { order: 3; width: 100%; flex-basis: 100%; flex-wrap: wrap; gap: 8px 18px; padding: 4px 0 2px; border-top: 1px solid rgba(255,255,255,.06); }
+    .acct { margin-left: auto; }
+}
 @media(max-width:760px) {
     .bar { height: auto; min-height: 68px; padding-top: 12px; padding-bottom: 12px; flex-wrap: wrap; gap: 12px; }
     nav { order: 3; width: 100%; flex-basis: 100%; gap: 18px; overflow-x: auto; padding: 5px 0; }

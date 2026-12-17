@@ -5,7 +5,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>ZANEPN CINEMA</title>
-    <link href="~/Content/Style.css?v=20261204_0745" rel="stylesheet" runat="server" />
+    <link href="~/Content/Style.css?v=20261217_1925" rel="stylesheet" runat="server" />
     <asp:ContentPlaceHolder ID="ContentPlaceHolder1" runat="server" />
 </head>
 <body>
