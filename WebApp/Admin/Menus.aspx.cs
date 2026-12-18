@@ -15,14 +15,15 @@ public partial class AdminMenus : AdminPage
 
     void BindData()
     {
-        DataTable dt = Db.Query("SELECT ID_MN, Parent, Pos, Lable, UrlLink, OrderKey, Hide FROM Menus ORDER BY Parent, OrderKey");
+        Db.EnsurePhanQuyenMenuSchema();
+        DataTable dt = Db.Query("SELECT ID_MN, Parent, Pos, Lable, UrlLink, OrderKey, Hide FROM Menus ORDER BY Pos, Parent, OrderKey");
         rpt.DataSource = dt;
         rpt.DataBind();
     }
 
     void LoadParentDropdown()
     {
-        DataTable roots = Db.Query("SELECT ID_MN, Lable FROM Menus WHERE Parent = 0 ORDER BY OrderKey");
+        DataTable roots = Db.Query("SELECT ID_MN, Lable FROM Menus WHERE Parent = 0 AND Pos <> 4 ORDER BY OrderKey");
         ddlParent.Items.Clear();
         ddlParent.Items.Add(new ListItem("-- (0) Menu gốc (Parent = 0) --", "0"));
         foreach (DataRow r in roots.Rows)
@@ -154,6 +155,14 @@ public partial class AdminMenus : AdminPage
         }
         else if (e.CommandName == "xoa")
         {
+            DataTable dtPos = Db.Query("SELECT Pos FROM Menus WHERE ID_MN = @id", Db.P("@id", id));
+            if (dtPos.Rows.Count > 0 && Convert.ToInt32(dtPos.Rows[0]["Pos"]) == 4)
+            {
+                lblMsg.Text = "Không thể xóa Menu Quản trị hệ thống! Hãy phân quyền theo tài khoản tại mục Tài khoản.";
+                lblMsg.CssClass = "msg full err";
+                return;
+            }
+
             DataTable checkChild = Db.Query("SELECT COUNT(*) FROM Menus WHERE Parent = @id", Db.P("@id", id));
             int countChild = checkChild.Rows.Count > 0 ? Convert.ToInt32(checkChild.Rows[0][0]) : 0;
             if (countChild > 0)

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Configuration;
 using System.Data;
 using System.Data.SqlClient;
@@ -358,6 +359,152 @@ public static class Db
         file.SaveAs(Path.Combine(folder, fileName));
         return "~/Content/images/" + fileName;
     }
+
+    // =========================================================================
+    // PHÂN QUYỀN TÀI KHOẢN ĐẾN TỪNG MENU (dbo.PhanQuyenMenu + dbo.Menus)
+    // =========================================================================
+    private static readonly object _pqLock = new object();
+    private static bool _pqInitialized = false;
+
+    public static void EnsurePhanQuyenMenuSchema()
+    {
+        if (_pqInitialized) return;
+        lock (_pqLock)
+        {
+            if (_pqInitialized) return;
+            try
+            {
+                Exec(
+                    "IF OBJECT_ID(N'dbo.PhanQuyenMenu', N'U') IS NULL " +
+                    "CREATE TABLE dbo.PhanQuyenMenu (" +
+                    "  Username varchar(50) NOT NULL FOREIGN KEY REFERENCES dbo.Acounts(Username) ON DELETE CASCADE, " +
+                    "  ID_MN bigint NOT NULL FOREIGN KEY REFERENCES dbo.Menus(ID_MN) ON DELETE CASCADE, " +
+                    "  ChoPhep bit NOT NULL DEFAULT 1, " +
+                    "  NgayCapNhat datetime NOT NULL DEFAULT GETDATE(), " +
+                    "  CONSTRAINT PK_PhanQuyenMenu PRIMARY KEY (Username, ID_MN)" +
+                    ");");
+
+                string[,] adminMenus = new string[,]
+                {
+                    { "📊 Thống kê",       "Admin/ThongKe.aspx",   "1" },
+                    { "📷 Soát vé QR",     "Admin/SoatVe.aspx",    "2" },
+                    { "🎬 Quản lý Phim",   "Admin/Phim.aspx",      "3" },
+                    { "🕒 Suất chiếu",     "Admin/SuatChieu.aspx", "4" },
+                    { "📂 Danh mục Menu",  "Admin/Menus.aspx",     "5" },
+                    { "🎫 Đơn đặt vé",     "Admin/Don.aspx",       "6" },
+                    { "🍿 Bắp nước",       "Admin/BapNuoc.aspx",   "7" },
+                    { "👥 Tài khoản",      "Admin/TaiKhoan.aspx",  "8" }
+                };
+
+                for (int i = 0; i < adminMenus.GetLength(0); i++)
+                {
+                    Exec(
+                        "IF NOT EXISTS (SELECT 1 FROM dbo.Menus WHERE Pos = 4 AND UrlLink = @u) " +
+                        "INSERT INTO dbo.Menus (Parent, Pos, Lable, UrlLink, OrderKey, UserAdd, UserTest, Hide) " +
+                        "VALUES (0, 4, @l, @u, @ok, 'admin', 'admin', 0)",
+                        P("@l", adminMenus[i, 0]),
+                        P("@u", adminMenus[i, 1]),
+                        P("@ok", int.Parse(adminMenus[i, 2])));
+                }
+
+                _pqInitialized = true;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine("Loi khoi tao PhanQuyenMenu: " + ex.Message);
+            }
+        }
+    }
+
+    public static bool IsAccountActive(string username, out int permission)
+    {
+        permission = 2;
+        if (string.IsNullOrEmpty(username)) return false;
+        DataTable dt = Query(
+            "SELECT ISNULL(Permission, 2) AS Permission, ISNULL(Lock, 0) AS BiKhoa, ISNULL(Active, 1) AS KichHoat " +
+            "FROM dbo.Acounts WHERE Username = @u",
+            P("@u", username));
+        if (dt.Rows.Count == 0) return false;
+        DataRow r = dt.Rows[0];
+        if (Convert.ToBoolean(r["BiKhoa"]) || !Convert.ToBoolean(r["KichHoat"])) return false;
+        permission = Convert.ToInt32(r["Permission"]);
+        return true;
+    }
+
+    public static Dictionary<long, bool> GetMenuPermissionOverrides(string username)
+    {
+        EnsurePhanQuyenMenuSchema();
+        var map = new Dictionary<long, bool>();
+        if (string.IsNullOrEmpty(username)) return map;
+        DataTable dt = Query("SELECT ID_MN, ChoPhep FROM dbo.PhanQuyenMenu WHERE Username = @u", P("@u", username));
+        foreach (DataRow r in dt.Rows)
+            map[Convert.ToInt64(r["ID_MN"])] = Convert.ToBoolean(r["ChoPhep"]);
+        return map;
+    }
+
+    public static bool IsSuperAdmin(string username, int permission)
+    {
+        return permission == 1 && string.Equals(username, "admin", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static DataTable GetAllowedAdminMenus(string username)
+    {
+        EnsurePhanQuyenMenuSchema();
+        DataTable all = Query("SELECT ID_MN, Lable, UrlLink, OrderKey FROM dbo.Menus WHERE Pos = 4 AND Hide = 0 ORDER BY OrderKey ASC");
+        DataTable res = all.Clone();
+        int perm;
+        if (!IsAccountActive(username, out perm)) return res;
+
+        bool isSuper = IsSuperAdmin(username, perm);
+        var overrides = GetMenuPermissionOverrides(username);
+
+        foreach (DataRow r in all.Rows)
+        {
+            long idMn = Convert.ToInt64(r["ID_MN"]);
+            bool allowed;
+            if (isSuper)
+                allowed = true;
+            else if (overrides.ContainsKey(idMn))
+                allowed = overrides[idMn];
+            else
+                allowed = (perm == 1);
+
+            if (allowed) res.ImportRow(r);
+        }
+        return res;
+    }
+
+    public static bool HasAdminMenuAccess(string username, string pageFileName)
+    {
+        if (string.IsNullOrEmpty(username) || string.IsNullOrEmpty(pageFileName)) return false;
+        DataTable allowed = GetAllowedAdminMenus(username);
+        string target = "Admin/" + pageFileName.Trim();
+        foreach (DataRow r in allowed.Rows)
+        {
+            string url = Convert.ToString(r["UrlLink"] ?? "").Trim();
+            if (string.Equals(url, target, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(url, pageFileName.Trim(), StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+    }
+
+    public static string FirstAllowedAdminUrl(string username)
+    {
+        DataTable allowed = GetAllowedAdminMenus(username);
+        if (allowed.Rows.Count == 0) return null;
+        string url = Convert.ToString(allowed.Rows[0]["UrlLink"] ?? "").Trim();
+        if (string.IsNullOrEmpty(url)) return null;
+        return "~/" + url.TrimStart('~', '/');
+    }
+
+    public static bool IsCustomerMenuAllowed(string username, long idMn, Dictionary<long, bool> overrides)
+    {
+        if (string.IsNullOrEmpty(username) || overrides == null) return true;
+        bool val;
+        if (overrides.TryGetValue(idMn, out val)) return val;
+        return true;
+    }
 }
 
 public class AdminPage : System.Web.UI.Page
@@ -365,24 +512,46 @@ public class AdminPage : System.Web.UI.Page
     protected override void OnInit(EventArgs e)
     {
         base.OnInit(e);
-        string adminUser = Convert.ToString(Session["user"]);
-        if (Convert.ToString(Session["quyen"]) != "1" || string.IsNullOrEmpty(adminUser))
-        {
-            Response.Redirect("~/DangNhap.aspx", true);
-            return;
-        }
-
-        DataTable dtAdmin = Db.Query(
-            "SELECT COUNT(*) AS Cnt FROM dbo.Acounts WHERE Username=@u AND Permission=1 AND ISNULL(Lock,0)=0 AND ISNULL(Active,1)=1",
-            Db.P("@u", adminUser));
-        if (dtAdmin.Rows.Count == 0 || Convert.ToInt32(dtAdmin.Rows[0]["Cnt"]) == 0)
+        string user = Convert.ToString(Session["user"]);
+        int perm;
+        if (string.IsNullOrEmpty(user) || !Db.IsAccountActive(user, out perm))
         {
             Session.Clear();
             Response.Redirect("~/DangNhap.aspx", true);
             return;
         }
 
+        string currentFile = Path.GetFileName(Request.AppRelativeCurrentExecutionFilePath ?? Request.Path ?? "");
+        if (!Db.HasAdminMenuAccess(user, currentFile))
+        {
+            string firstUrl = Db.FirstAllowedAdminUrl(user);
+            if (!string.IsNullOrEmpty(firstUrl))
+                Response.Redirect(firstUrl, true);
+            else
+                Response.Redirect("~/DangNhap.aspx", true);
+            return;
+        }
+
         if (Session != null && !string.IsNullOrEmpty(Session.SessionID))
             ViewStateUserKey = Session.SessionID;
+    }
+
+    public string RenderAdminSubnav()
+    {
+        string user = Convert.ToString(Session["user"]);
+        string currentFile = Path.GetFileName(Request.AppRelativeCurrentExecutionFilePath ?? Request.Path ?? "");
+        DataTable dt = Db.GetAllowedAdminMenus(user);
+        var sb = new StringBuilder();
+        sb.Append("<div class='subnav'>");
+        foreach (DataRow r in dt.Rows)
+        {
+            string url = Convert.ToString(r["UrlLink"] ?? "").Trim();
+            string file = Path.GetFileName(url);
+            string label = Convert.ToString(r["Lable"] ?? "");
+            bool active = string.Equals(file, currentFile, StringComparison.OrdinalIgnoreCase);
+            sb.Append("<a" + (active ? " class='on'" : "") + " href='" + HttpUtility.HtmlAttributeEncode(file) + "'>" + Db.H(label) + "</a>");
+        }
+        sb.Append("</div>");
+        return sb.ToString();
     }
 }

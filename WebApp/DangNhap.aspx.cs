@@ -118,8 +118,9 @@ public partial class DangNhap : Page
             && back.IndexOf('\r') < 0
             && back.IndexOf('\n') < 0
             && Uri.TryCreate(back, UriKind.Relative, out relUri);
+        string firstAdmin = Db.FirstAllowedAdminUrl(Convert.ToString(r["TenDangNhap"]));
         if (noiBo) Response.Redirect(back);
-        else if (Convert.ToInt32(r["QuyenHan"]) == 1) Response.Redirect("~/Admin/ThongKe.aspx");
+        else if (!string.IsNullOrEmpty(firstAdmin)) Response.Redirect(firstAdmin);
         else Response.Redirect("~/Default.aspx");
     }
 }

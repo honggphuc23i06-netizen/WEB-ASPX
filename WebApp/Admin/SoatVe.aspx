@@ -1,16 +1,7 @@
 <%@ Page Title="Cổng Soát Vé QR" Language="C#" MasterPageFile="~/Site.master" AutoEventWireup="true" CodeFile="SoatVe.aspx.cs" Inherits="AdminSoatVe" %>
 <asp:Content ContentPlaceHolderID="main" runat="server">
 <div class="wrap" style="padding-bottom:48px;">
-    <div class="subnav">
-        <a href="ThongKe.aspx">📊 Thống kê</a>
-        <a class="on" href="SoatVe.aspx">📷 Soát vé QR</a>
-        <a href="Phim.aspx">🎬 Quản lý Phim</a>
-        <a href="SuatChieu.aspx">🕒 Suất chiếu</a>
-        <a href="Menus.aspx">📂 Danh mục Menu</a>
-        <a href="Don.aspx">🎫 Đơn đặt vé</a>
-        <a href="BapNuoc.aspx">🍿 Bắp nước</a>
-        <a href="TaiKhoan.aspx">👥 Tài khoản</a>
-    </div>
+    <%= RenderAdminSubnav() %>
 
     <h2 class="sec">📷 Cổng Soát Vé Điện Tử (QR Check-in tại cửa rạp)</h2>
     <div class="panel" style="padding:20px; margin-bottom:20px;">

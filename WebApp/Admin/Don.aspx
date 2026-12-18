@@ -1,16 +1,7 @@
 <%@ Page Title="Đơn đặt vé" Language="C#" MasterPageFile="~/Site.master" AutoEventWireup="true" CodeFile="Don.aspx.cs" Inherits="AdminDon" %>
 <asp:Content ContentPlaceHolderID="main" runat="server">
 <div class="wrap">
-    <div class="subnav">
-        <a href="ThongKe.aspx">📊 Thống kê</a>
-        <a href="SoatVe.aspx">📷 Soát vé QR</a>
-        <a href="Phim.aspx">🎬 Quản lý Phim</a>
-        <a href="SuatChieu.aspx">🕒 Suất chiếu</a>
-        <a href="Menus.aspx">📂 Danh mục Menu</a>
-        <a class="on" href="Don.aspx">🎫 Đơn đặt vé</a>
-        <a href="BapNuoc.aspx">🍿 Bắp nước</a>
-        <a href="TaiKhoan.aspx">👥 Tài khoản</a>
-    </div>
+    <%= RenderAdminSubnav() %>
 
     <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap:15px; margin: 24px 0;">
         <div class="panel" style="padding:16px; text-align:center; border-left:4px solid var(--r);">

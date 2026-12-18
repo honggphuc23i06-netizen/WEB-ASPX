@@ -13,7 +13,10 @@ public partial class SiteMaster : MasterPage
         lnkLogin.Visible = !dangNhap;
         lnkRegister.Visible = !dangNhap;
         lnkLogout.Visible = dangNhap;
-        lnkAdmin.Visible = !isAdminPage && Convert.ToString(Session["quyen"]) == "1";
+
+        string firstAdminUrl = dangNhap ? Db.FirstAllowedAdminUrl(Convert.ToString(Session["user"])) : null;
+        lnkAdmin.Visible = !isAdminPage && !string.IsNullOrEmpty(firstAdminUrl);
+        if (!string.IsNullOrEmpty(firstAdminUrl)) lnkAdmin.NavigateUrl = firstAdminUrl;
 
         if (isAdminPage)
         {
@@ -73,12 +76,19 @@ public partial class SiteMaster : MasterPage
     {
         try
         {
-            DataTable dt = Db.Query("SELECT ID_MN, Lable, UrlLink, OrderKey FROM Menus WHERE Parent = 0 AND Hide = 0 ORDER BY OrderKey ASC");
+            Db.EnsurePhanQuyenMenuSchema();
+            string currentUser = Convert.ToString(Session["user"]);
+            var overrides = !string.IsNullOrEmpty(currentUser) ? Db.GetMenuPermissionOverrides(currentUser) : null;
+
+            DataTable dt = Db.Query("SELECT ID_MN, Lable, UrlLink, OrderKey FROM Menus WHERE Parent = 0 AND Pos = 1 AND Hide = 0 ORDER BY OrderKey ASC");
             if (dt != null && dt.Rows.Count > 0)
             {
                 var sb = new System.Text.StringBuilder();
                 foreach (DataRow r in dt.Rows)
                 {
+                    long idMn = Convert.ToInt64(r["ID_MN"]);
+                    if (!Db.IsCustomerMenuAllowed(currentUser, idMn, overrides)) continue;
+
                     string lable = Convert.ToString(r["Lable"]);
                     string rawUrl = Convert.ToString(r["UrlLink"] ?? "Default.aspx");
                     string url = FormatUrl(rawUrl);

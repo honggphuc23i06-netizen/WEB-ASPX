@@ -1,16 +1,7 @@
 <%@ Page Title="Quản lý suất chiếu" Language="C#" MasterPageFile="~/Site.master" AutoEventWireup="true" CodeFile="SuatChieu.aspx.cs" Inherits="AdminSuatChieu" %>
 <asp:Content ContentPlaceHolderID="main" runat="server">
 <div class="wrap">
-    <div class="subnav">
-        <a href="ThongKe.aspx">📊 Thống kê</a>
-        <a href="SoatVe.aspx">📷 Soát vé QR</a>
-        <a href="Phim.aspx">🎬 Quản lý Phim</a>
-        <a class="on" href="SuatChieu.aspx">🕒 Suất chiếu</a>
-        <a href="Menus.aspx">📂 Danh mục Menu</a>
-        <a href="Don.aspx">🎫 Đơn đặt vé</a>
-        <a href="BapNuoc.aspx">🍿 Bắp nước</a>
-        <a href="TaiKhoan.aspx">👥 Tài khoản</a>
-    </div>
+    <%= RenderAdminSubnav() %>
 
     <h2 class="sec"><asp:Literal ID="litFormTitle" runat="server" Text="Tạo suất chiếu mới" /></h2>
     <div class="panel formgrid">

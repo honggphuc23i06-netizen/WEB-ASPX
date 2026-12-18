@@ -1,16 +1,7 @@
 <%@ Page Title="Quản lý Danh mục Menu" Language="C#" MasterPageFile="~/Site.master" AutoEventWireup="true" CodeFile="Menus.aspx.cs" Inherits="AdminMenus" %>
 <asp:Content ContentPlaceHolderID="main" runat="server">
 <div class="wrap">
-    <div class="subnav">
-        <a href="ThongKe.aspx">📊 Thống kê</a>
-        <a href="SoatVe.aspx">📷 Soát vé QR</a>
-        <a href="Phim.aspx">🎬 Quản lý Phim</a>
-        <a href="SuatChieu.aspx">🕒 Suất chiếu</a>
-        <a class="on" href="Menus.aspx">📂 Danh mục Menu</a>
-        <a href="Don.aspx">🎫 Đơn đặt vé</a>
-        <a href="BapNuoc.aspx">🍿 Bắp nước</a>
-        <a href="TaiKhoan.aspx">👥 Tài khoản</a>
-    </div>
+    <%= RenderAdminSubnav() %>
 
     <h2 class="sec"><asp:Literal ID="litFormTitle" runat="server" Text="Thêm Danh mục Menu mới (Bảng Menus)" /></h2>
     <div class="panel formgrid">
@@ -34,6 +25,7 @@
                 <asp:ListItem Value="1" Selected="True">1 - Header ngang</asp:ListItem>
                 <asp:ListItem Value="2">2 - Thể loại / Sidebar</asp:ListItem>
                 <asp:ListItem Value="3">3 - Footer</asp:ListItem>
+                <asp:ListItem Value="4">4 - Menu Quản trị (Admin)</asp:ListItem>
             </asp:DropDownList>
         </div>
         <div>
@@ -62,7 +54,7 @@
                 <tr>
                     <td>#<%# Eval("ID_MN") %></td>
                     <td><strong><%#: Eval("Lable") %></strong></td>
-                    <td><%# Convert.ToInt64(Eval("Parent")) == 0 ? "<span class='badge b-hot' style='position:static;'>Menu gốc (Hàng ngang)</span>" : "<span class='muted'>Cấp con của #" + Eval("Parent") + "</span>" %></td>
+                    <td><%# Convert.ToInt32(Eval("Pos")) == 4 ? "<span class='badge b-hot' style='position:static;background:#1d4ed8;'>Menu Quản trị (Admin)</span>" : (Convert.ToInt64(Eval("Parent")) == 0 ? "<span class='badge b-hot' style='position:static;'>Menu gốc (Hàng ngang)</span>" : "<span class='muted'>Cấp con của #" + Eval("Parent") + "</span>") %></td>
                     <td><code><%#: Eval("UrlLink") %></code></td>
                     <td><%# Eval("OrderKey") %></td>
                     <td><%# Convert.ToBoolean(Eval("Hide")) ? "<span style='color:var(--mut);'>Đang ẩn</span>" : "<span style='color:var(--grn); font-weight:bold;'>Đang hiện</span>" %></td>

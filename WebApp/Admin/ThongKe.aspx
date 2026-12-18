@@ -1,16 +1,7 @@
 <%@ Page Title="Thống kê & Báo cáo" Language="C#" MasterPageFile="~/Site.master" AutoEventWireup="true" CodeFile="ThongKe.aspx.cs" Inherits="AdminThongKe" %>
 <asp:Content ContentPlaceHolderID="main" runat="server">
 <div class="wrap" style="padding-bottom:48px;">
-    <div class="subnav">
-        <a class="on" href="ThongKe.aspx">📊 Thống kê</a>
-        <a href="SoatVe.aspx">📷 Soát vé QR</a>
-        <a href="Phim.aspx">🎬 Quản lý Phim</a>
-        <a href="SuatChieu.aspx">🕒 Suất chiếu</a>
-        <a href="Menus.aspx">📂 Danh mục Menu</a>
-        <a href="Don.aspx">🎫 Đơn đặt vé</a>
-        <a href="BapNuoc.aspx">🍿 Bắp nước</a>
-        <a href="TaiKhoan.aspx">👥 Tài khoản</a>
-    </div>
+    <%= RenderAdminSubnav() %>
 
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin:20px 0 12px;">
         <h2 class="sec" style="margin:0;">📊 Dashboard Thống kê Doanh thu &amp; Hoạt động Rạp</h2>
