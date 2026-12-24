@@ -38,10 +38,10 @@
         <elementListCompartment Id="a042fd82-8230-420b-bc49-1c95bd28c254" absoluteBounds="9.265, 9.21, 1.9700000000000002, 1.2108968098958333" name="DataPropertiesCompartment" titleTextColor="Black" itemTextColor="Black" />
       </nestedChildShapes>
     </classShape>
-    <classShape Id="1ba6bc68-79d2-4a14-b3f9-de708e52e286" absoluteBounds="0.75, 5.375, 2, 2.5401025390625005">
+    <classShape Id="1ba6bc68-79d2-4a14-b3f9-de708e52e286" absoluteBounds="0.875, 5.375, 2, 2.5401025390625005">
       <DataClassMoniker Name="/CINEMADataContext/Menus" />
       <nestedChildShapes>
-        <elementListCompartment Id="b092f99d-ac6c-4832-9347-edc61cabaf94" absoluteBounds="0.765, 5.835, 1.9700000000000002, 1.9801025390625" name="DataPropertiesCompartment" titleTextColor="Black" itemTextColor="Black" />
+        <elementListCompartment Id="b092f99d-ac6c-4832-9347-edc61cabaf94" absoluteBounds="0.89, 5.835, 1.9700000000000002, 1.9801025390625" name="DataPropertiesCompartment" titleTextColor="Black" itemTextColor="Black" />
       </nestedChildShapes>
     </classShape>
     <classShape Id="0add3d6f-bf0d-422a-878d-a084294b60e7" absoluteBounds="6.25, 9.25, 2, 2.7324039713541666">
@@ -131,7 +131,7 @@
         <classShapeMoniker Id="0add3d6f-bf0d-422a-878d-a084294b60e7" />
       </nodes>
     </associationConnector>
-    <associationConnector edgePoints="[(2.75 : 6.64505126953125); (3.5 : 6.64505126953125)]" fixedFrom="NotFixed" fixedTo="NotFixed">
+    <associationConnector edgePoints="[(2.875 : 6.64505126953125); (3.5 : 6.64505126953125)]" fixedFrom="Algorithm" fixedTo="Algorithm">
       <AssociationMoniker Name="/CINEMADataContext/Menus/Menus_PageItem" />
       <nodes>
         <classShapeMoniker Id="1ba6bc68-79d2-4a14-b3f9-de708e52e286" />

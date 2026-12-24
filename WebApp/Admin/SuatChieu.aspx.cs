@@ -10,6 +10,7 @@ public partial class AdminSuatChieu : AdminPage
         if (!IsPostBack)
         {
             LoadDropdowns();
+            txtGioBatDau.Text = DateTime.Today.AddDays(1).AddHours(19).AddMinutes(30).ToString("yyyy-MM-ddTHH:mm");
             Bind();
         }
     }
@@ -200,7 +201,7 @@ public partial class AdminSuatChieu : AdminPage
         litFormTitle.Text = "Tạo suất chiếu mới";
         btnThem.Text = "Thêm suất chiếu";
         btnHuySua.Visible = false;
-        txtGioBatDau.Text = "";
+        txtGioBatDau.Text = DateTime.Today.AddDays(1).AddHours(19).AddMinutes(30).ToString("yyyy-MM-ddTHH:mm");
         txtGiaVe.Text = "90000";
         if (ddlPhim.Items.Count > 0) ddlPhim.SelectedIndex = 0;
         if (ddlPhong.Items.Count > 0) ddlPhong.SelectedIndex = 0;
