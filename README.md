@@ -1,6 +1,6 @@
 # Web_ban_ve_xem_phim — Zanepn Cinema
 
-Đồ án môn học: **Lập trình Web với ASP.NET (ASPX)**  
+Đồ án môn học: **Lập trình Web ASPX**  
 Trường: **Đại học Đồng Tháp — Khoa Công nghệ và Kỹ thuật**  
 Lớp học phần: **IN4309N10**  
 Giảng viên hướng dẫn: **TS. Lương Thái Ngọc**  
