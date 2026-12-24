@@ -17,15 +17,16 @@ Hệ thống kết hợp chuẩn **3 bảng lõi** theo đề cương môn học
 
 ## 📁 Cấu trúc thư mục
 ```text
-WEB-ASPX-main/
+WEB-ASPX/
 ├── Database/
 │   ├── Database_CINEMA_ChuanThay.sql   # Khởi tạo CSDL CINEMA (bảng lõi, nghiệp vụ, View, dữ liệu mẫu)
 │   ├── NangCap_BaoCaoLon.sql           # Bổ sung MaGiamGia, DanhGiaPhim, NhatKyAdmin, Check-in QR
 │   ├── NangCap_PhanQuyenMenu.sql       # Bổ sung bảng PhanQuyenMenu & 8 Menu Quản trị (Pos = 4)
-│   └── Them_Phim_Avatar_F1.sql         # Dữ liệu bổ sung phim Avatar & F1
+│   ├── Them_Phim_Avatar_F1.sql         # Dữ liệu bổ sung phim Avatar & F1
+│   └── LINQ_Model/                     # Sơ đồ thiết kế LINQ to SQL (CINEMA.dbml)
 ├── Docs/
-│   └── BaoCao_ZanepnCinema_BoSung_CapNhat_PhanQuyenMenu.docx
-├── WebApp/                             # Mã nguồn ASP.NET Web Forms (Khách hàng + 8 trang /Admin/)
+│   └── 0024418084_Phan_MInh_Nhựt - 0024417463_Nguyễn_Hồng_Phúc.pdf
+├── WebApp/                             # Mã nguồn ASP.NET Web Forms (11 trang Khách + 8 trang /Admin/)
 ├── ZanepnCinema.slnx                   # File solution mở trực tiếp bằng Visual Studio 2022
 └── README.md
 ```
@@ -63,5 +64,6 @@ WEB-ASPX-main/
    - `NangCap_BaoCaoLon.sql`
    - `NangCap_PhanQuyenMenu.sql`
 2. **Cấu hình:** Kiểm tra chuỗi kết nối `CINEMA` trong `WebApp/Web.config` *(nếu dùng SQL Express, đổi `Data Source=.\SQLEXPRESS`)*.
-3. **Chạy website:** Mở **`ZanepnCinema.slnx`** bằng **Visual Studio 2022**, đặt **`Default.aspx`** làm Start Page và nhấn **Ctrl + F5**.
-   - Tài khoản mẫu: `admin / 123` (Quản trị viên) · `khach01 / 123` (Khách hàng).
+3. **Chạy website:** Mở **`ZanepnCinema.slnx`** bằng **Visual Studio 2022**, đặt **`Default.aspx`** làm Start Page và bấm **F5 / Ctrl + F5**.
+   - **Tài khoản mẫu:** `admin / 123` (Quản trị viên) · `khach01 / 123` (Khách hàng).
+   - **Mã giảm giá thử nghiệm:** `ZANEPN10`, `SINHVIEN20`, `GIAM30K` · **Mã vé mẫu soát QR:** `ZNP-1`.
