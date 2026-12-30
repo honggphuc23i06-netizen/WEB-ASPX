@@ -1,14 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Configuration;
-using System.Data;
-using System.Data.SqlClient;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Web;
 
-/// <summary>Lớp truy cập dữ liệu dùng chung (ADO.NET, truy vấn có tham số).</summary>
+/// <summary>Lớp truy cập dữ liệu và tiện ích dùng chung (100% LINQ to SQL qua CINEMADataContext).</summary>
 public static class Db
 {
     public static string PosterPath(string title, string savedPath)
@@ -41,35 +40,6 @@ public static class Db
         get { return ConfigurationManager.ConnectionStrings["CINEMA"].ConnectionString; }
     }
 
-    public static SqlParameter P(string name, object value)
-    {
-        return new SqlParameter(name, value ?? DBNull.Value);
-    }
-
-    public static DataTable Query(string sql, params SqlParameter[] ps)
-    {
-        using (var cn = new SqlConnection(ConnStr))
-        using (var cmd = new SqlCommand(sql, cn))
-        using (var da = new SqlDataAdapter(cmd))
-        {
-            cmd.Parameters.AddRange(ps);
-            var dt = new DataTable();
-            da.Fill(dt);
-            return dt;
-        }
-    }
-
-    public static int Exec(string sql, params SqlParameter[] ps)
-    {
-        using (var cn = new SqlConnection(ConnStr))
-        using (var cmd = new SqlCommand(sql, cn))
-        {
-            cmd.Parameters.AddRange(ps);
-            cn.Open();
-            return cmd.ExecuteNonQuery();
-        }
-    }
-
     /// <summary>Quy tắc giá ghế: Thường = giá suất, VIP = +20%, Đôi = x2.</summary>
     public static int GiaGhe(int giaSuat, string loaiGhe)
     {
@@ -80,7 +50,7 @@ public static class Db
 
     public static string H(object o)
     {
-        return System.Web.HttpUtility.HtmlEncode(Convert.ToString(o));
+        return HttpUtility.HtmlEncode(Convert.ToString(o));
     }
 
     public static string TrangThaiText(object tt)
@@ -105,9 +75,9 @@ public static class Db
     }
 
     /// <summary>Giá bán thực tế của một sản phẩm bắp nước: ưu tiên GiaKM nếu có.</summary>
-    public static int GiaBan(DataRow r)
+    public static int GiaBan(int gia, int? giaKM)
     {
-        return r["GiaKM"] == DBNull.Value ? Convert.ToInt32(r["Gia"]) : Convert.ToInt32(r["GiaKM"]);
+        return giaKM.HasValue ? giaKM.Value : gia;
     }
 
     /// <summary>Băm mật khẩu bằng SHA-256 (chuỗi hex 64 ký tự) để không lưu mật khẩu thô trong DB.</summary>
@@ -122,45 +92,48 @@ public static class Db
         }
     }
 
-    public const string DonSelect =
-        "SELECT d.MaDon, d.Username AS TenDangNhap, d.ThoiGianDat, d.TongTien, d.TrangThai, " +
-        "p.TenPhim, s.GioBatDau, pc.TenPhong, " +
-        "STUFF((SELECT ', ' + g.Hang + CAST(g.SoGhe AS varchar(3)) " +
-        "       FROM ChiTietDatVe c JOIN Ghe g ON g.MaGhe = c.MaGhe " +
-        "       WHERE c.MaDon = d.MaDon ORDER BY g.Hang, g.SoGhe FOR XML PATH('')), 1, 2, '') AS DanhSachGhe, " +
-        "STUFF((SELECT ', ' + CAST(cb.SoLuong AS varchar(3)) + N'x ' + sp.TenSP " +
-        "       FROM ChiTietBapNuoc cb JOIN SanPham sp ON sp.MaSP = cb.ID_P " +
-        "       WHERE cb.MaDon = d.MaDon ORDER BY cb.MaCTBN FOR XML PATH('')), 1, 2, '') AS DanhSachBapNuoc, " +
-        "ISNULL((SELECT SUM(cb.SoLuong * cb.DonGia) FROM ChiTietBapNuoc cb WHERE cb.MaDon = d.MaDon), 0) AS TienBapNuoc " +
-        "FROM DonDatVe d " +
-        "JOIN SuatChieu s ON s.MaSuat = d.MaSuat " +
-        "JOIN Phim p ON p.MaPhim = s.ID_P " +
-        "JOIN PhongChieu pc ON pc.MaPhong = s.MaPhong ";
-
-    /// <summary>Tự động hủy các đơn chờ thanh toán quá thời gian giữ chỗ và giải phóng ghế.</summary>
+    /// <summary>Tự động hủy các đơn chờ thanh toán quá thời gian giữ chỗ và giải phóng ghế (LINQ to SQL).</summary>
     public static void GiaiPhongDonQuaHan()
     {
-        using (var cn = new SqlConnection(ConnStr))
+        using (var db = DbContextHelper.GetContext())
         {
-            cn.Open();
-            using (var tx = cn.BeginTransaction())
+            DateTime han = DateTime.Now.AddMinutes(-PhutGiuCho);
+            var expired = db.DonDatVes
+                .Where(d => d.TrangThai == "ChoThanhToan" && d.ThoiGianDat < han)
+                .ToList();
+
+            if (expired.Count == 0) return;
+
+            db.Connection.Open();
+            using (var tx = db.Connection.BeginTransaction())
             {
+                db.Transaction = tx;
                 try
                 {
-                    using (var cmd = new SqlCommand(
-                        "DECLARE @Expired TABLE (MaDon int, MaCode nvarchar(30) NULL); " +
-                        "UPDATE DonDatVe SET TrangThai = 'DaHuy' " +
-                        "OUTPUT INSERTED.MaDon, INSERTED.MaCode INTO @Expired " +
-                        "WHERE TrangThai = 'ChoThanhToan' AND ThoiGianDat < DATEADD(MINUTE, -@phut, GETDATE()); " +
-                        "DELETE FROM ChiTietDatVe WHERE MaDon IN (SELECT MaDon FROM @Expired); " +
-                        "UPDATE mg SET DaDung = CASE WHEN mg.DaDung >= e.Cnt THEN mg.DaDung - e.Cnt ELSE 0 END " +
-                        "FROM dbo.MaGiamGia mg " +
-                        "JOIN (SELECT MaCode, COUNT(*) AS Cnt FROM @Expired WHERE MaCode IS NOT NULL GROUP BY MaCode) e ON e.MaCode = mg.MaCode;",
-                        cn, tx))
+                    var expiredIds = expired.Select(d => d.MaDon).ToList();
+                    foreach (var d in expired)
+                        d.TrangThai = "DaHuy";
+
+                    var seatsToRelease = db.ChiTietDatVes
+                        .Where(c => expiredIds.Contains(c.MaDon))
+                        .ToList();
+                    if (seatsToRelease.Count > 0)
+                        db.ChiTietDatVes.DeleteAllOnSubmit(seatsToRelease);
+
+                    var voucherCounts = expired
+                        .Where(d => !string.IsNullOrEmpty(d.MaCode))
+                        .GroupBy(d => d.MaCode)
+                        .Select(g => new { Code = g.Key, Count = g.Count() })
+                        .ToList();
+
+                    foreach (var vc in voucherCounts)
                     {
-                        cmd.Parameters.AddWithValue("@phut", PhutGiuCho);
-                        cmd.ExecuteNonQuery();
+                        var mg = db.MaGiamGias.FirstOrDefault(m => m.MaCode == vc.Code);
+                        if (mg != null)
+                            mg.DaDung = mg.DaDung >= vc.Count ? mg.DaDung - vc.Count : 0;
                     }
+
+                    db.SubmitChanges();
                     tx.Commit();
                 }
                 catch
@@ -172,141 +145,103 @@ public static class Db
         }
     }
 
+    /// <summary>Duyệt thanh toán hoặc hủy đơn đặt vé (LINQ to SQL).</summary>
     public static bool XuLyDon(string lenh, int maDon, string user)
     {
-        string dk = user == null ? "" : " AND Username=@u";
-        if (lenh == "pay")
+        if (lenh != "pay" && lenh != "cancel") return false;
+
+        using (var db = DbContextHelper.GetContext())
         {
-            using (var cn = new SqlConnection(ConnStr))
+            db.Connection.Open();
+            using (var tx = db.Connection.BeginTransaction())
             {
-                cn.Open();
-                using (var tx = cn.BeginTransaction())
+                db.Transaction = tx;
+                try
                 {
-                    try
+                    var don = db.DonDatVes.FirstOrDefault(d =>
+                        d.MaDon == maDon &&
+                        d.TrangThai == "ChoThanhToan" &&
+                        (user == null || d.Username == user));
+
+                    if (don == null)
                     {
-                        string chuDon = null;
-                        int tongSauPhi = 0;
-                        using (var cmdPay = new SqlCommand(
-                            "UPDATE DonDatVe SET TrangThai='DaThanhToan', TongTien = TongTien + @phi " +
-                            "OUTPUT INSERTED.Username, INSERTED.TongTien " +
-                            "WHERE MaDon=@d AND TrangThai='ChoThanhToan' " +
-                            "AND EXISTS (SELECT 1 FROM dbo.SuatChieu s WHERE s.MaSuat = DonDatVe.MaSuat AND s.GioBatDau > GETDATE())" + dk,
-                            cn, tx))
+                        tx.Rollback();
+                        return false;
+                    }
+
+                    if (lenh == "pay")
+                    {
+                        var suat = db.SuatChieus.FirstOrDefault(s => s.MaSuat == don.MaSuat && s.GioBatDau > DateTime.Now);
+                        if (suat == null)
                         {
-                            cmdPay.Parameters.Add(P("@phi", PhiDichVu));
-                            cmdPay.Parameters.Add(P("@d", maDon));
-                            if (user != null) cmdPay.Parameters.Add(P("@u", user));
-                            using (var rd = cmdPay.ExecuteReader())
-                            {
-                                if (rd.Read())
-                                {
-                                    chuDon = Convert.ToString(rd["Username"]);
-                                    tongSauPhi = Convert.ToInt32(rd["TongTien"]);
-                                }
-                            }
+                            tx.Rollback();
+                            return false;
                         }
 
-                        if (!string.IsNullOrEmpty(chuDon))
+                        don.TrangThai = "DaThanhToan";
+                        don.TongTien = don.TongTien + PhiDichVu;
+
+                        var acc = db.Acounts.FirstOrDefault(a => a.Username == don.Username);
+                        if (acc != null)
                         {
-                            // Tích điểm thành viên (10.000đ = 1 điểm) và tự động nâng hạng
-                            int diemCong = Math.Max(1, tongSauPhi / 10000);
-                            using (var cmdPts = new SqlCommand(
-                                "UPDATE dbo.Acounts " +
-                                "SET DiemTichLuy = ISNULL(DiemTichLuy, 0) + @pts, " +
-                                "    HangThanhVien = CASE " +
-                                "        WHEN ISNULL(DiemTichLuy, 0) + @pts >= 500 THEN N'VIP Member' " +
-                                "        WHEN ISNULL(DiemTichLuy, 0) + @pts >= 300 THEN N'Gold Member' " +
-                                "        WHEN ISNULL(DiemTichLuy, 0) + @pts >= 100 THEN N'Silver Member' " +
-                                "        ELSE ISNULL(NULLIF(HangThanhVien, N''), N'Member') END " +
-                                "WHERE Username = @u", cn, tx))
-                            {
-                                cmdPts.Parameters.Add(P("@pts", diemCong));
-                                cmdPts.Parameters.Add(P("@u", chuDon));
-                                cmdPts.ExecuteNonQuery();
-                            }
+                            int diemCong = Math.Max(1, don.TongTien / 10000);
+                            int tongDiem = (acc.DiemTichLuy ?? 0) + diemCong;
+                            acc.DiemTichLuy = tongDiem;
+                            if (tongDiem >= 500) acc.HangThanhVien = "VIP Member";
+                            else if (tongDiem >= 300) acc.HangThanhVien = "Gold Member";
+                            else if (tongDiem >= 100) acc.HangThanhVien = "Silver Member";
+                            else if (string.IsNullOrWhiteSpace(acc.HangThanhVien)) acc.HangThanhVien = "Member";
                         }
 
+                        db.SubmitChanges();
                         tx.Commit();
-                        return !string.IsNullOrEmpty(chuDon);
+                        return true;
                     }
-                    catch
+                    else
                     {
-                        if (tx.Connection != null) tx.Rollback();
-                        throw;
+                        don.TrangThai = "DaHuy";
+
+                        var chiTietGhe = db.ChiTietDatVes.Where(c => c.MaDon == maDon).ToList();
+                        if (chiTietGhe.Count > 0)
+                            db.ChiTietDatVes.DeleteAllOnSubmit(chiTietGhe);
+
+                        if (!string.IsNullOrEmpty(don.MaCode))
+                        {
+                            var mg = db.MaGiamGias.FirstOrDefault(m => m.MaCode == don.MaCode);
+                            if (mg != null && mg.DaDung > 0)
+                                mg.DaDung = mg.DaDung - 1;
+                        }
+
+                        db.SubmitChanges();
+                        tx.Commit();
+                        return true;
                     }
+                }
+                catch
+                {
+                    if (tx.Connection != null) tx.Rollback();
+                    throw;
                 }
             }
         }
-        else if (lenh == "cancel")
-        {
-            using (var cn = new SqlConnection(ConnStr))
-            {
-                cn.Open();
-                using (var tx = cn.BeginTransaction())
-                {
-                    try
-                    {
-                        bool cancelled = false;
-                        string maCode = null;
-                        using (var cmdUpd = new SqlCommand(
-                            "UPDATE DonDatVe SET TrangThai='DaHuy' " +
-                            "OUTPUT INSERTED.MaCode " +
-                            "WHERE MaDon=@d AND TrangThai='ChoThanhToan'" + dk,
-                            cn, tx))
-                        {
-                            cmdUpd.Parameters.Add(P("@d", maDon));
-                            if (user != null) cmdUpd.Parameters.Add(P("@u", user));
-                            using (var rd = cmdUpd.ExecuteReader())
-                            {
-                                if (rd.Read())
-                                {
-                                    cancelled = true;
-                                    maCode = rd["MaCode"] == DBNull.Value ? null : Convert.ToString(rd["MaCode"]);
-                                }
-                            }
-                        }
-                        if (cancelled)
-                        {
-                            using (var cmdDel = new SqlCommand("DELETE FROM ChiTietDatVe WHERE MaDon=@d", cn, tx))
-                            {
-                                cmdDel.Parameters.Add(P("@d", maDon));
-                                cmdDel.ExecuteNonQuery();
-                            }
-                            if (!string.IsNullOrEmpty(maCode))
-                            {
-                                using (var cmdV = new SqlCommand(
-                                    "UPDATE dbo.MaGiamGia SET DaDung = CASE WHEN DaDung > 0 THEN DaDung - 1 ELSE 0 END WHERE MaCode=@c",
-                                    cn, tx))
-                                {
-                                    cmdV.Parameters.Add(P("@c", maCode));
-                                    cmdV.ExecuteNonQuery();
-                                }
-                            }
-                        }
-                        tx.Commit();
-                        return cancelled;
-                    }
-                    catch
-                    {
-                        if (tx.Connection != null) tx.Rollback();
-                        throw;
-                    }
-                }
-            }
-        }
-        return false;
     }
 
-    /// <summary>Ghi nhật ký thao tác của Quản trị viên (Audit Log).</summary>
+    /// <summary>Ghi nhật ký thao tác của Quản trị viên (Audit Log) bằng LINQ to SQL.</summary>
     public static void GhiLogAdmin(string username, string hanhDong, string chiTiet)
     {
         try
         {
-            Exec(
-                "INSERT INTO dbo.NhatKyAdmin (Username, HanhDong, ChiTiet) VALUES (@u, @hd, @ct)",
-                P("@u", string.IsNullOrEmpty(username) ? "admin" : username),
-                P("@hd", hanhDong ?? ""),
-                P("@ct", chiTiet ?? ""));
+            using (var db = DbContextHelper.GetContext())
+            {
+                db.NhatKyAdmins.InsertOnSubmit(new NhatKyAdmin
+                {
+                    Username = string.IsNullOrEmpty(username) ? "admin" : username,
+                    HanhDong = hanhDong ?? "",
+                    ChiTiet = chiTiet ?? "",
+                    ThoiGian = DateTime.Now
+                });
+                db.SubmitChanges();
+            }
         }
         catch (Exception ex)
         {
@@ -374,37 +309,55 @@ public static class Db
             if (_pqInitialized) return;
             try
             {
-                Exec(
-                    "IF OBJECT_ID(N'dbo.PhanQuyenMenu', N'U') IS NULL " +
-                    "CREATE TABLE dbo.PhanQuyenMenu (" +
-                    "  Username varchar(50) NOT NULL FOREIGN KEY REFERENCES dbo.Acounts(Username) ON DELETE CASCADE, " +
-                    "  ID_MN bigint NOT NULL FOREIGN KEY REFERENCES dbo.Menus(ID_MN) ON DELETE CASCADE, " +
-                    "  ChoPhep bit NOT NULL DEFAULT 1, " +
-                    "  NgayCapNhat datetime NOT NULL DEFAULT GETDATE(), " +
-                    "  CONSTRAINT PK_PhanQuyenMenu PRIMARY KEY (Username, ID_MN)" +
-                    ");");
-
-                string[,] adminMenus = new string[,]
+                using (var db = DbContextHelper.GetContext())
                 {
-                    { "📊 Thống kê",       "Admin/ThongKe.aspx",   "1" },
-                    { "📷 Soát vé QR",     "Admin/SoatVe.aspx",    "2" },
-                    { "🎬 Quản lý Phim",   "Admin/Phim.aspx",      "3" },
-                    { "🕒 Suất chiếu",     "Admin/SuatChieu.aspx", "4" },
-                    { "📂 Danh mục Menu",  "Admin/Menus.aspx",     "5" },
-                    { "🎫 Đơn đặt vé",     "Admin/Don.aspx",       "6" },
-                    { "🍿 Bắp nước",       "Admin/BapNuoc.aspx",   "7" },
-                    { "👥 Tài khoản",      "Admin/TaiKhoan.aspx",  "8" }
-                };
+                    db.ExecuteCommand(
+                        "IF OBJECT_ID(N'dbo.PhanQuyenMenu', N'U') IS NULL " +
+                        "CREATE TABLE dbo.PhanQuyenMenu (" +
+                        "  Username varchar(50) NOT NULL FOREIGN KEY REFERENCES dbo.Acounts(Username) ON DELETE CASCADE, " +
+                        "  ID_MN bigint NOT NULL FOREIGN KEY REFERENCES dbo.Menus(ID_MN) ON DELETE CASCADE, " +
+                        "  ChoPhep bit NOT NULL DEFAULT 1, " +
+                        "  NgayCapNhat datetime NOT NULL DEFAULT GETDATE(), " +
+                        "  CONSTRAINT PK_PhanQuyenMenu PRIMARY KEY (Username, ID_MN)" +
+                        ");");
 
-                for (int i = 0; i < adminMenus.GetLength(0); i++)
-                {
-                    Exec(
-                        "IF NOT EXISTS (SELECT 1 FROM dbo.Menus WHERE Pos = 4 AND UrlLink = @u) " +
-                        "INSERT INTO dbo.Menus (Parent, Pos, Lable, UrlLink, OrderKey, UserAdd, UserTest, Hide) " +
-                        "VALUES (0, 4, @l, @u, @ok, 'admin', 'admin', 0)",
-                        P("@l", adminMenus[i, 0]),
-                        P("@u", adminMenus[i, 1]),
-                        P("@ok", int.Parse(adminMenus[i, 2])));
+                    string[,] adminMenus = new string[,]
+                    {
+                        { "📊 Thống kê",       "Admin/ThongKe.aspx",   "1" },
+                        { "📷 Soát vé QR",     "Admin/SoatVe.aspx",    "2" },
+                        { "🎬 Quản lý Phim",   "Admin/Phim.aspx",      "3" },
+                        { "🕒 Suất chiếu",     "Admin/SuatChieu.aspx", "4" },
+                        { "📂 Danh mục Menu",  "Admin/Menus.aspx",     "5" },
+                        { "🎫 Đơn đặt vé",     "Admin/Don.aspx",       "6" },
+                        { "🍿 Bắp nước",       "Admin/BapNuoc.aspx",   "7" },
+                        { "👥 Tài khoản",      "Admin/TaiKhoan.aspx",  "8" }
+                    };
+
+                    var existingUrls = new HashSet<string>(
+                        db.Menus.Where(m => m.Pos == 4).Select(m => m.UrlLink).ToList(),
+                        StringComparer.OrdinalIgnoreCase);
+
+                    bool added = false;
+                    for (int i = 0; i < adminMenus.GetLength(0); i++)
+                    {
+                        string url = adminMenus[i, 1];
+                        if (!existingUrls.Contains(url))
+                        {
+                            db.Menus.InsertOnSubmit(new Menus
+                            {
+                                Parent = 0,
+                                Pos = 4,
+                                Lable = adminMenus[i, 0],
+                                UrlLink = url,
+                                OrderKey = long.Parse(adminMenus[i, 2]),
+                                UserAdd = "admin",
+                                UserTest = "admin",
+                                Hide = false
+                            });
+                            added = true;
+                        }
+                    }
+                    if (added) db.SubmitChanges();
                 }
 
                 _pqInitialized = true;
@@ -420,15 +373,16 @@ public static class Db
     {
         permission = 2;
         if (string.IsNullOrEmpty(username)) return false;
-        DataTable dt = Query(
-            "SELECT ISNULL(Permission, 2) AS Permission, ISNULL(Lock, 0) AS BiKhoa, ISNULL(Active, 1) AS KichHoat " +
-            "FROM dbo.Acounts WHERE Username = @u",
-            P("@u", username));
-        if (dt.Rows.Count == 0) return false;
-        DataRow r = dt.Rows[0];
-        if (Convert.ToBoolean(r["BiKhoa"]) || !Convert.ToBoolean(r["KichHoat"])) return false;
-        permission = Convert.ToInt32(r["Permission"]);
-        return true;
+        using (var db = DbContextHelper.GetContext())
+        {
+            var acc = db.Acounts.FirstOrDefault(a => a.Username == username);
+            if (acc == null) return false;
+            bool biKhoa = acc.Lock ?? false;
+            bool kichHoat = acc.Active ?? true;
+            if (biKhoa || !kichHoat) return false;
+            permission = acc.Permission ?? 2;
+            return true;
+        }
     }
 
     public static Dictionary<long, bool> GetMenuPermissionOverrides(string username)
@@ -436,9 +390,15 @@ public static class Db
         EnsurePhanQuyenMenuSchema();
         var map = new Dictionary<long, bool>();
         if (string.IsNullOrEmpty(username)) return map;
-        DataTable dt = Query("SELECT ID_MN, ChoPhep FROM dbo.PhanQuyenMenu WHERE Username = @u", P("@u", username));
-        foreach (DataRow r in dt.Rows)
-            map[Convert.ToInt64(r["ID_MN"])] = Convert.ToBoolean(r["ChoPhep"]);
+        using (var db = DbContextHelper.GetContext())
+        {
+            var rows = db.PhanQuyenMenus
+                .Where(p => p.Username == username)
+                .Select(p => new { p.ID_MN, p.ChoPhep })
+                .ToList();
+            foreach (var r in rows)
+                map[r.ID_MN] = r.ChoPhep;
+        }
         return map;
     }
 
@@ -447,29 +407,35 @@ public static class Db
         return permission == 1 && string.Equals(username, "admin", StringComparison.OrdinalIgnoreCase);
     }
 
-    public static DataTable GetAllowedAdminMenus(string username)
+    public static List<Menus> GetAllowedAdminMenus(string username)
     {
         EnsurePhanQuyenMenuSchema();
-        DataTable all = Query("SELECT ID_MN, Lable, UrlLink, OrderKey FROM dbo.Menus WHERE Pos = 4 AND Hide = 0 ORDER BY OrderKey ASC");
-        DataTable res = all.Clone();
+        var res = new List<Menus>();
         int perm;
         if (!IsAccountActive(username, out perm)) return res;
 
         bool isSuper = IsSuperAdmin(username, perm);
         var overrides = GetMenuPermissionOverrides(username);
 
-        foreach (DataRow r in all.Rows)
+        using (var db = DbContextHelper.GetContext())
         {
-            long idMn = Convert.ToInt64(r["ID_MN"]);
-            bool allowed;
-            if (isSuper)
-                allowed = true;
-            else if (overrides.ContainsKey(idMn))
-                allowed = overrides[idMn];
-            else
-                allowed = (perm == 1);
+            var all = db.Menus
+                .Where(m => m.Pos == 4 && (m.Hide == null || m.Hide == false))
+                .OrderBy(m => m.OrderKey)
+                .ToList();
 
-            if (allowed) res.ImportRow(r);
+            foreach (var m in all)
+            {
+                bool allowed;
+                if (isSuper)
+                    allowed = true;
+                else if (overrides.ContainsKey(m.ID_MN))
+                    allowed = overrides[m.ID_MN];
+                else
+                    allowed = (perm == 1);
+
+                if (allowed) res.Add(m);
+            }
         }
         return res;
     }
@@ -477,23 +443,22 @@ public static class Db
     public static bool HasAdminMenuAccess(string username, string pageFileName)
     {
         if (string.IsNullOrEmpty(username) || string.IsNullOrEmpty(pageFileName)) return false;
-        DataTable allowed = GetAllowedAdminMenus(username);
+        var allowed = GetAllowedAdminMenus(username);
         string target = "Admin/" + pageFileName.Trim();
-        foreach (DataRow r in allowed.Rows)
+        string fileTrim = pageFileName.Trim();
+        return allowed.Any(m =>
         {
-            string url = Convert.ToString(r["UrlLink"] ?? "").Trim();
-            if (string.Equals(url, target, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(url, pageFileName.Trim(), StringComparison.OrdinalIgnoreCase))
-                return true;
-        }
-        return false;
+            string url = (m.UrlLink ?? "").Trim();
+            return string.Equals(url, target, StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(url, fileTrim, StringComparison.OrdinalIgnoreCase);
+        });
     }
 
     public static string FirstAllowedAdminUrl(string username)
     {
-        DataTable allowed = GetAllowedAdminMenus(username);
-        if (allowed.Rows.Count == 0) return null;
-        string url = Convert.ToString(allowed.Rows[0]["UrlLink"] ?? "").Trim();
+        var allowed = GetAllowedAdminMenus(username);
+        if (allowed.Count == 0) return null;
+        string url = (allowed[0].UrlLink ?? "").Trim();
         if (string.IsNullOrEmpty(url)) return null;
         return "~/" + url.TrimStart('~', '/');
     }
@@ -540,14 +505,14 @@ public class AdminPage : System.Web.UI.Page
     {
         string user = Convert.ToString(Session["user"]);
         string currentFile = Path.GetFileName(Request.AppRelativeCurrentExecutionFilePath ?? Request.Path ?? "");
-        DataTable dt = Db.GetAllowedAdminMenus(user);
+        var menus = Db.GetAllowedAdminMenus(user);
         var sb = new StringBuilder();
         sb.Append("<div class='subnav'>");
-        foreach (DataRow r in dt.Rows)
+        foreach (var m in menus)
         {
-            string url = Convert.ToString(r["UrlLink"] ?? "").Trim();
+            string url = (m.UrlLink ?? "").Trim();
             string file = Path.GetFileName(url);
-            string label = Convert.ToString(r["Lable"] ?? "");
+            string label = m.Lable ?? "";
             bool active = string.Equals(file, currentFile, StringComparison.OrdinalIgnoreCase);
             sb.Append("<a" + (active ? " class='on'" : "") + " href='" + HttpUtility.HtmlAttributeEncode(file) + "'>" + Db.H(label) + "</a>");
         }

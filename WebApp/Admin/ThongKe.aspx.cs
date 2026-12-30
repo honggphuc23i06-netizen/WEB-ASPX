@@ -1,11 +1,17 @@
 using System;
 using System.Collections.Generic;
-using System.Data;
-using System.Data.SqlClient;
+using System.Linq;
 using System.Text;
 
 public partial class AdminThongKe : AdminPage
 {
+    class ChartItem
+    {
+        public string Label { get; set; }
+        public long Value { get; set; }
+        public int SubCount { get; set; }
+    }
+
     protected void Page_Load(object sender, EventArgs e)
     {
         if (!IsPostBack)
@@ -14,127 +20,154 @@ public partial class AdminThongKe : AdminPage
         }
     }
 
-    string BuildDateWhere(string col, List<SqlParameter> ps)
+    void ParseDateRange(out DateTime? tu, out DateTime? denExclusive)
     {
-        var conds = new List<string>();
-        DateTime tu, den;
-        if (DateTime.TryParse(txtTuNgay.Text, out tu))
-        {
-            conds.Add(col + " >= @tu");
-            ps.Add(Db.P("@tu", tu.Date));
-        }
-        if (DateTime.TryParse(txtDenNgay.Text, out den))
-        {
-            conds.Add(col + " < @den");
-            ps.Add(Db.P("@den", den.Date.AddDays(1)));
-        }
-        return conds.Count > 0 ? " AND " + string.Join(" AND ", conds) : "";
+        tu = null;
+        denExclusive = null;
+        DateTime t, d;
+        if (DateTime.TryParse(txtTuNgay.Text, out t)) tu = t.Date;
+        if (DateTime.TryParse(txtDenNgay.Text, out d)) denExclusive = d.Date.AddDays(1);
     }
 
     void LoadDashboard()
     {
         Db.GiaiPhongDonQuaHan();
 
-        // 1. KPI tổng hợp
-        var psKpi = new List<SqlParameter>();
-        string dateCond = BuildDateWhere("d.ThoiGianDat", psKpi);
+        DateTime? tu, denEx;
+        ParseDateRange(out tu, out denEx);
 
-        DataTable dtKpi = Db.Query(
-            "SELECT " +
-            "  ISNULL(SUM(d.TongTien), 0) AS TongDoanhThu, " +
-            "  ISNULL((SELECT SUM(c.GiaVe) FROM ChiTietDatVe c JOIN DonDatVe d2 ON d2.MaDon=c.MaDon WHERE d2.TrangThai='DaThanhToan'" + dateCond.Replace("d.", "d2.") + "), 0) AS DoanhThuVe, " +
-            "  ISNULL((SELECT SUM(cb.SoLuong * cb.DonGia) FROM ChiTietBapNuoc cb JOIN DonDatVe d3 ON d3.MaDon=cb.MaDon WHERE d3.TrangThai='DaThanhToan'" + dateCond.Replace("d.", "d3.") + "), 0) AS DoanhThuBap, " +
-            "  ISNULL((SELECT COUNT(*) FROM ChiTietDatVe c JOIN DonDatVe d4 ON d4.MaDon=c.MaDon WHERE d4.TrangThai='DaThanhToan'" + dateCond.Replace("d.", "d4.") + "), 0) AS TongVe " +
-            "FROM DonDatVe d WHERE d.TrangThai='DaThanhToan'" + dateCond,
-            psKpi.ToArray());
-
-        int tongVe = 0;
-        if (dtKpi.Rows.Count > 0)
+        using (var db = DbContextHelper.GetContext())
         {
-            DataRow r = dtKpi.Rows[0];
-            litTongDoanhThu.Text = string.Format("{0:N0}đ", r["TongDoanhThu"]);
-            litDoanhThuVe.Text = string.Format("{0:N0}đ", r["DoanhThuVe"]);
-            litDoanhThuBap.Text = string.Format("{0:N0}đ", r["DoanhThuBap"]);
-            tongVe = Convert.ToInt32(r["TongVe"]);
+            // 1. KPI tổng hợp bằng LINQ to SQL
+            var paidOrdersQuery = db.DonDatVes.Where(d => d.TrangThai == "DaThanhToan");
+            if (tu.HasValue) paidOrdersQuery = paidOrdersQuery.Where(d => d.ThoiGianDat >= tu.Value);
+            if (denEx.HasValue) paidOrdersQuery = paidOrdersQuery.Where(d => d.ThoiGianDat < denEx.Value);
+
+            var paidOrders = paidOrdersQuery.Select(d => new { d.MaDon, d.TongTien, d.ThoiGianDat, d.MaSuat }).ToList();
+            var paidIds = paidOrders.Select(d => d.MaDon).ToList();
+
+            long tongDoanhThu = paidOrders.Sum(d => (long)d.TongTien);
+
+            long doanhThuVe = 0;
+            int tongVe = 0;
+            long doanhThuBap = 0;
+            if (paidIds.Count > 0)
+            {
+                var veList = db.ChiTietDatVes
+                    .Where(c => paidIds.Contains(c.MaDon))
+                    .Select(c => c.GiaVe)
+                    .ToList();
+                tongVe = veList.Count;
+                doanhThuVe = veList.Sum(g => (long)g);
+
+                doanhThuBap = db.ChiTietBapNuocs
+                    .Where(cb => paidIds.Contains(cb.MaDon))
+                    .Select(cb => (long)cb.SoLuong * cb.DonGia)
+                    .ToList()
+                    .Sum();
+            }
+
+            litTongDoanhThu.Text = string.Format("{0:N0}đ", tongDoanhThu);
+            litDoanhThuVe.Text = string.Format("{0:N0}đ", doanhThuVe);
+            litDoanhThuBap.Text = string.Format("{0:N0}đ", doanhThuBap);
             litTongVe.Text = tongVe.ToString("N0") + " vé";
-        }
 
-        DataTable dtUsers = Db.Query("SELECT COUNT(*) FROM dbo.Acounts WHERE Permission = 2");
-        litTongKhach.Text = (dtUsers.Rows.Count > 0 ? Convert.ToInt32(dtUsers.Rows[0][0]) : 0).ToString("N0");
+            int tongKhach = db.Acounts.Count(a => a.Permission == 2);
+            litTongKhach.Text = tongKhach.ToString("N0");
 
-        var psCap = new List<SqlParameter>();
-        string dateCondCap = BuildDateWhere("s.GioBatDau", psCap);
-        DataTable dtCap = Db.Query(
-            "SELECT ISNULL(SUM(ISNULL(NULLIF(pc.SucChua, 0), 80)), 0) " +
-            "FROM dbo.SuatChieu s " +
-            "LEFT JOIN (SELECT MaPhong, COUNT(*) AS SucChua FROM dbo.Ghe GROUP BY MaPhong) pc ON pc.MaPhong = s.MaPhong " +
-            "WHERE 1=1" + dateCondCap,
-            psCap.ToArray());
-        int tongSucChua = dtCap.Rows.Count > 0 ? Convert.ToInt32(dtCap.Rows[0][0]) : 0;
-        double tyLe = tongSucChua > 0 ? Math.Min(100.0, tongVe * 100.0 / tongSucChua) : 0;
-        litTyLeLapDay.Text = tyLe.ToString("0.0") + "%";
+            var suatQuery = db.SuatChieus.AsQueryable();
+            if (tu.HasValue) suatQuery = suatQuery.Where(s => s.GioBatDau >= tu.Value);
+            if (denEx.HasValue) suatQuery = suatQuery.Where(s => s.GioBatDau < denEx.Value);
 
-        // 2. Biểu đồ Top Phim
-        var psPhim = new List<SqlParameter>();
-        string dateCondPhim = BuildDateWhere("d.ThoiGianDat", psPhim);
-        DataTable dtPhim = Db.Query(
-            "SELECT TOP 6 p.TenPhim, COUNT(DISTINCT d.MaDon) AS SoDon, ISNULL(SUM(d.TongTien), 0) AS DoanhThu " +
-            "FROM DonDatVe d JOIN SuatChieu s ON s.MaSuat=d.MaSuat JOIN Phim p ON p.MaPhim=s.ID_P " +
-            "WHERE d.TrangThai='DaThanhToan'" + dateCondPhim + " " +
-            "GROUP BY p.TenPhim ORDER BY DoanhThu DESC",
-            psPhim.ToArray());
+            var roomCapacities = db.Ghes
+                .GroupBy(g => g.MaPhong)
+                .ToDictionary(g => g.Key, g => g.Count());
 
-        litChartPhim.Text = RenderBarChart(dtPhim, "TenPhim", "DoanhThu", "SoDon", "đơn", "#e50914");
+            int tongSucChua = suatQuery
+                .Select(s => s.MaPhong)
+                .ToList()
+                .Sum(maPhong => (roomCapacities.ContainsKey(maPhong) && roomCapacities[maPhong] > 0) ? roomCapacities[maPhong] : 80);
 
-        // 3. Biểu đồ Doanh thu theo ngày
-        var psNgay = new List<SqlParameter>();
-        string dateCondNgay = BuildDateWhere("d.ThoiGianDat", psNgay);
-        DataTable dtNgay = Db.Query(
-            "SELECT TOP 7 CONVERT(varchar(10), d.ThoiGianDat, 103) AS Ngay, COUNT(*) AS SoDon, ISNULL(SUM(d.TongTien), 0) AS DoanhThu " +
-            "FROM DonDatVe d WHERE d.TrangThai='DaThanhToan'" + dateCondNgay + " " +
-            "GROUP BY CONVERT(varchar(10), d.ThoiGianDat, 103), CAST(d.ThoiGianDat AS date) " +
-            "ORDER BY CAST(d.ThoiGianDat AS date) DESC",
-            psNgay.ToArray());
+            double tyLe = tongSucChua > 0 ? Math.Min(100.0, tongVe * 100.0 / tongSucChua) : 0;
+            litTyLeLapDay.Text = tyLe.ToString("0.0") + "%";
 
-        litChartNgay.Text = RenderBarChart(dtNgay, "Ngay", "DoanhThu", "SoDon", "đơn", "#3b82f6");
+            // 2. Biểu đồ Top Phim
+            var phimData = (from d in paidOrdersQuery
+                            join s in db.SuatChieus on d.MaSuat equals s.MaSuat
+                            join p in db.PageItems on s.ID_P equals p.ID_P
+                            select new { TenPhim = p.Title, d.MaDon, d.TongTien })
+                           .ToList()
+                           .GroupBy(x => x.TenPhim ?? "Không rõ")
+                           .Select(g => new ChartItem
+                           {
+                               Label = g.Key,
+                               SubCount = g.Select(x => x.MaDon).Distinct().Count(),
+                               Value = g.Sum(x => (long)x.TongTien)
+                           })
+                           .OrderByDescending(x => x.Value)
+                           .Take(6)
+                           .ToList();
 
-        // 4. Nhật ký Admin
-        try
-        {
-            DataTable dtLog = Db.Query("SELECT TOP 20 ThoiGian, Username, HanhDong, ChiTiet FROM dbo.NhatKyAdmin ORDER BY MaLog DESC");
-            rptLog.DataSource = dtLog;
-            rptLog.DataBind();
-            litLogEmpty.Text = dtLog.Rows.Count == 0
-                ? "<p class='muted' style='margin-top:10px;'>Chưa có nhật ký thao tác quản trị nào.</p>"
-                : "";
-        }
-        catch
-        {
-            litLogEmpty.Text = "<p class='muted'>Chưa khởi tạo bảng NhatKyAdmin.</p>";
+            litChartPhim.Text = RenderBarChart(phimData, "đơn", "#e50914");
+
+            // 3. Biểu đồ Doanh thu theo ngày
+            var ngayData = paidOrders
+                .GroupBy(d => d.ThoiGianDat.Date)
+                .OrderByDescending(g => g.Key)
+                .Take(7)
+                .Select(g => new ChartItem
+                {
+                    Label = g.Key.ToString("dd/MM/yyyy"),
+                    SubCount = g.Count(),
+                    Value = g.Sum(x => (long)x.TongTien)
+                })
+                .ToList();
+
+            litChartNgay.Text = RenderBarChart(ngayData, "đơn", "#3b82f6");
+
+            // 4. Nhật ký Admin
+            try
+            {
+                var logs = db.NhatKyAdmins
+                    .OrderByDescending(l => l.MaLog)
+                    .Take(20)
+                    .Select(l => new
+                    {
+                        l.ThoiGian,
+                        l.Username,
+                        l.HanhDong,
+                        l.ChiTiet
+                    })
+                    .ToList();
+
+                rptLog.DataSource = logs;
+                rptLog.DataBind();
+                litLogEmpty.Text = logs.Count == 0
+                    ? "<p class='muted' style='margin-top:10px;'>Chưa có nhật ký thao tác quản trị nào.</p>"
+                    : "";
+            }
+            catch
+            {
+                litLogEmpty.Text = "<p class='muted'>Chưa khởi tạo bảng NhatKyAdmin.</p>";
+            }
         }
     }
 
-    string RenderBarChart(DataTable dt, string labelCol, string valCol, string subCol, string subUnit, string color)
+    string RenderBarChart(List<ChartItem> items, string subUnit, string color)
     {
-        if (dt.Rows.Count == 0)
+        if (items.Count == 0)
             return "<p class='muted'>Chưa có dữ liệu doanh thu trong khoảng thời gian này.</p>";
 
-        long maxVal = 1;
-        foreach (DataRow r in dt.Rows)
-        {
-            long v = Convert.ToInt64(r[valCol]);
-            if (v > maxVal) maxVal = v;
-        }
+        long maxVal = Math.Max(1, items.Max(x => x.Value));
 
         var sb = new StringBuilder();
-        foreach (DataRow r in dt.Rows)
+        foreach (var r in items)
         {
-            long v = Convert.ToInt64(r[valCol]);
-            int pct = (int)Math.Max(4, Math.Round(v * 100.0 / maxVal));
+            int pct = (int)Math.Max(4, Math.Round(r.Value * 100.0 / maxVal));
             sb.Append("<div style='margin-bottom:12px;'>");
             sb.Append("<div style='display:flex; justify-content:space-between; font-size:13px; margin-bottom:4px;'>");
-            sb.Append("<span><b>" + Db.H(r[labelCol]) + "</b> <span class='muted'>(" + r[subCol] + " " + subUnit + ")</span></span>");
-            sb.Append("<strong style='color:" + color + ";'>" + v.ToString("N0") + "đ</strong>");
+            sb.Append("<span><b>" + Db.H(r.Label) + "</b> <span class='muted'>(" + r.SubCount + " " + subUnit + ")</span></span>");
+            sb.Append("<strong style='color:" + color + ";'>" + r.Value.ToString("N0") + "đ</strong>");
             sb.Append("</div>");
             sb.Append("<div style='height:10px; background:var(--card2); border-radius:999px; overflow:hidden;'>");
             sb.Append("<div style='height:100%; width:" + pct + "%; background:" + color + "; border-radius:999px;'></div>");
@@ -150,29 +183,75 @@ public partial class AdminThongKe : AdminPage
 
     protected void btnExportCsv_Click(object sender, EventArgs e)
     {
-        var ps = new List<SqlParameter>();
-        string cond = BuildDateWhere("d.ThoiGianDat", ps);
-        string sql = Db.DonSelect + "WHERE 1=1" + cond + " ORDER BY d.MaDon DESC";
-        DataTable dt = Db.Query(sql, ps.ToArray());
+        DateTime? tu, denEx;
+        ParseDateRange(out tu, out denEx);
 
         var sb = new StringBuilder();
         sb.AppendLine("MaDon,KhachHang,ThoiGianDat,TenPhim,PhongChieu,GioBatDau,GheNgoi,BapNuoc,TongTien,TrangThai");
-        foreach (DataRow r in dt.Rows)
+        int count = 0;
+
+        using (var db = DbContextHelper.GetContext())
         {
-            sb.AppendLine(string.Join(",",
-                Csv(r["MaDon"]),
-                Csv(r["TenDangNhap"]),
-                Csv(r["ThoiGianDat"] == DBNull.Value ? "" : Convert.ToDateTime(r["ThoiGianDat"]).ToString("dd/MM/yyyy HH:mm")),
-                Csv(r["TenPhim"]),
-                Csv(r["TenPhong"]),
-                Csv(r["GioBatDau"] == DBNull.Value ? "" : Convert.ToDateTime(r["GioBatDau"]).ToString("dd/MM/yyyy HH:mm")),
-                Csv(r["DanhSachGhe"]),
-                Csv(r["DanhSachBapNuoc"]),
-                Csv(r["TongTien"]),
-                Csv(Db.TrangThaiText(r["TrangThai"]))));
+            var query = from d in db.DonDatVes
+                        join s in db.SuatChieus on d.MaSuat equals s.MaSuat
+                        join p in db.PageItems on s.ID_P equals p.ID_P
+                        join pc in db.PhongChieus on s.MaPhong equals pc.MaPhong
+                        select new
+                        {
+                            d.MaDon,
+                            TenDangNhap = d.Username,
+                            d.ThoiGianDat,
+                            TenPhim = p.Title,
+                            pc.TenPhong,
+                            s.GioBatDau,
+                            d.TongTien,
+                            d.TrangThai
+                        };
+
+            if (tu.HasValue) query = query.Where(x => x.ThoiGianDat >= tu.Value);
+            if (denEx.HasValue) query = query.Where(x => x.ThoiGianDat < denEx.Value);
+
+            var orders = query.OrderByDescending(x => x.MaDon).ToList();
+            count = orders.Count;
+            var orderIds = orders.Select(o => o.MaDon).ToList();
+
+            var seatsByOrder = (from c in db.ChiTietDatVes
+                                join g in db.Ghes on c.MaGhe equals g.MaGhe
+                                where orderIds.Contains(c.MaDon)
+                                orderby g.Hang, g.SoGhe
+                                select new { c.MaDon, Seat = g.Hang.ToString() + g.SoGhe })
+                               .ToList()
+                               .GroupBy(x => x.MaDon)
+                               .ToDictionary(g => g.Key, g => string.Join(", ", g.Select(x => x.Seat)));
+
+            var snacksByOrder = (from cb in db.ChiTietBapNuocs
+                                 join sp in db.PageItems on cb.ID_P equals sp.ID_P
+                                 where orderIds.Contains(cb.MaDon)
+                                 orderby cb.MaCTBN
+                                 select new { cb.MaDon, cb.SoLuong, TenSP = sp.Title })
+                                .ToList()
+                                .GroupBy(x => x.MaDon)
+                                .ToDictionary(g => g.Key, g => string.Join(", ", g.Select(x => x.SoLuong + "x " + x.TenSP)));
+
+            foreach (var r in orders)
+            {
+                string ghe = seatsByOrder.ContainsKey(r.MaDon) ? seatsByOrder[r.MaDon] : "";
+                string bap = snacksByOrder.ContainsKey(r.MaDon) ? snacksByOrder[r.MaDon] : "";
+                sb.AppendLine(string.Join(",",
+                    Csv(r.MaDon),
+                    Csv(r.TenDangNhap),
+                    Csv(r.ThoiGianDat.ToString("dd/MM/yyyy HH:mm")),
+                    Csv(r.TenPhim),
+                    Csv(r.TenPhong),
+                    Csv(r.GioBatDau.ToString("dd/MM/yyyy HH:mm")),
+                    Csv(ghe),
+                    Csv(bap),
+                    Csv(r.TongTien),
+                    Csv(Db.TrangThaiText(r.TrangThai))));
+            }
         }
 
-        Db.GhiLogAdmin(Convert.ToString(Session["user"]), "Xuất báo cáo", "Xuất file CSV danh sách " + dt.Rows.Count + " đơn vé");
+        Db.GhiLogAdmin(Convert.ToString(Session["user"]), "Xuất báo cáo", "Xuất file CSV danh sách " + count + " đơn vé");
 
         Response.Clear();
         Response.ContentType = "text/csv; charset=utf-8";

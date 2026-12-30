@@ -1,13 +1,11 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Data;
-using System.Data.SqlClient;
+using System.Linq;
 using System.Web;
 using System.Web.UI;
 
 public partial class _Default : Page
 {
-    // Hiển thị đầy đủ các sản phẩm phim đang chiếu ra trang chủ
     const int SoPhimBanDau = 12;
 
     protected void Page_Load(object sender, EventArgs e)
@@ -35,61 +33,97 @@ public partial class _Default : Page
 
     void LoadPhim(string q, string cat, string nhan, string sort)
     {
-        string sql = "SELECT * FROM Phim WHERE DangChieu = 1 AND An = 0";
-        var ps = new List<SqlParameter>();
-
-        if (!string.IsNullOrWhiteSpace(q))
+        using (var db = DbContextHelper.GetContext())
         {
-            sql += " AND (TenPhim LIKE @q OR TheLoai LIKE @q OR DaoDien LIKE @q OR MoTa LIKE @q)";
-            ps.Add(Db.P("@q", "%" + q.Trim() + "%"));
-        }
-        if (!string.IsNullOrWhiteSpace(cat))
-        {
-            sql += " AND (ThuongHieu LIKE @cat OR TheLoai LIKE @cat)";
-            ps.Add(Db.P("@cat", "%" + cat.Trim() + "%"));
-        }
-        if (!string.IsNullOrWhiteSpace(nhan))
-        {
-            sql += " AND NhanPhim = @nhan";
-            ps.Add(Db.P("@nhan", nhan.Trim()));
-        }
+            var baseQuery =
+                from p in db.PageItems
+                join mp in db.MovieProfiles on p.ID_P equals mp.ID_P
+                join m in db.Menus on p.ID_MN equals m.ID_MN into mj
+                from m in mj.DefaultIfEmpty()
+                where p.ItemType == 1 && (p.Hide == null || p.Hide == false) && mp.DangChieu
+                select new
+                {
+                    MaPhim = (int)p.ID_P,
+                    TenPhim = p.Title,
+                    TheLoai = m != null ? m.Lable : "",
+                    ThuongHieu = mp.ThuongHieu,
+                    NhanPhim = mp.NhanPhim,
+                    NamPhatHanh = mp.NamPhatHanh,
+                    LopPoster = mp.LopPoster,
+                    ThoiLuong = mp.ThoiLuong,
+                    DaoDien = mp.DaoDien,
+                    MoTa = p.Sumary,
+                    DoTuoi = mp.DoTuoi,
+                    DuongDanPoster = p.Image
+                };
 
-        bool hasFilter = !string.IsNullOrWhiteSpace(q) || !string.IsNullOrWhiteSpace(cat) || !string.IsNullOrWhiteSpace(nhan);
-        switch (sort)
-        {
-            case "newest": sql += " ORDER BY NamPhatHanh DESC, MaPhim DESC"; break;
-            case "name": sql += " ORDER BY TenPhim ASC"; break;
-            case "duration": sql += " ORDER BY ThoiLuong DESC, MaPhim DESC"; break;
-            default: sql += hasFilter ? " ORDER BY MaPhim DESC" : " ORDER BY MaPhim ASC"; break;
+            int tongPhim = baseQuery.Count();
+
+            var filtered = baseQuery;
+            if (!string.IsNullOrWhiteSpace(q))
+            {
+                string kw = q.Trim();
+                filtered = filtered.Where(x =>
+                    (x.TenPhim != null && x.TenPhim.Contains(kw)) ||
+                    (x.TheLoai != null && x.TheLoai.Contains(kw)) ||
+                    (x.DaoDien != null && x.DaoDien.Contains(kw)) ||
+                    (x.MoTa != null && x.MoTa.Contains(kw)));
+            }
+            if (!string.IsNullOrWhiteSpace(cat))
+            {
+                string c = cat.Trim();
+                filtered = filtered.Where(x =>
+                    (x.ThuongHieu != null && x.ThuongHieu.Contains(c)) ||
+                    (x.TheLoai != null && x.TheLoai.Contains(c)));
+            }
+            if (!string.IsNullOrWhiteSpace(nhan))
+            {
+                string n = nhan.Trim();
+                filtered = filtered.Where(x => x.NhanPhim == n);
+            }
+
+            bool hasFilter = !string.IsNullOrWhiteSpace(q) || !string.IsNullOrWhiteSpace(cat) || !string.IsNullOrWhiteSpace(nhan);
+            switch (sort)
+            {
+                case "newest":
+                    filtered = filtered.OrderByDescending(x => x.NamPhatHanh).ThenByDescending(x => x.MaPhim);
+                    break;
+                case "name":
+                    filtered = filtered.OrderBy(x => x.TenPhim);
+                    break;
+                case "duration":
+                    filtered = filtered.OrderByDescending(x => x.ThoiLuong).ThenByDescending(x => x.MaPhim);
+                    break;
+                default:
+                    filtered = hasFilter ? filtered.OrderByDescending(x => x.MaPhim) : filtered.OrderBy(x => x.MaPhim);
+                    break;
+            }
+
+            var list = filtered.ToList();
+
+            rptPhim.DataSource = list;
+            rptPhim.DataBind();
+
+            pnlNoResult.Visible = list.Count == 0;
+
+            if (hasFilter)
+            {
+                pnlMore.Visible = false;
+                lblKetQua.Visible = true;
+                string tieuDeFilter = !string.IsNullOrWhiteSpace(q) ? ("từ khóa \"" + Db.H(q) + "\"")
+                                    : !string.IsNullOrWhiteSpace(cat) ? ("thể loại \"" + Db.H(cat) + "\"")
+                                    : ("nhãn \"" + Db.H(nhan) + "\"");
+                lblKetQua.Text = "Tìm thấy <strong>" + list.Count + "</strong> phim theo " + tieuDeFilter + ".";
+            }
+            else
+            {
+                lblKetQua.Visible = false;
+                pnlMore.Visible = list.Count > SoPhimBanDau;
+            }
+
+            lnkAll.Text = "Tất cả (" + tongPhim + ")";
+            litTongPhimNote.Text = tongPhim.ToString();
         }
-
-        DataTable dt = Db.Query(sql, ps.ToArray());
-
-        rptPhim.DataSource = dt;
-        rptPhim.DataBind();
-
-        bool hasData = dt.Rows.Count > 0;
-        pnlNoResult.Visible = !hasData;
-
-        if (hasFilter)
-        {
-            pnlMore.Visible = false;
-            lblKetQua.Visible = true;
-            string tieuDeFilter = !string.IsNullOrWhiteSpace(q) ? ("từ khóa \"" + Db.H(q) + "\"")
-                                : !string.IsNullOrWhiteSpace(cat) ? ("thể loại \"" + Db.H(cat) + "\"")
-                                : ("nhãn \"" + Db.H(nhan) + "\"");
-            lblKetQua.Text = "Tìm thấy <strong>" + dt.Rows.Count + "</strong> phim theo " + tieuDeFilter + ".";
-        }
-        else
-        {
-            lblKetQua.Visible = false;
-            pnlMore.Visible = dt.Rows.Count > SoPhimBanDau;
-        }
-
-        DataTable dtCount = Db.Query("SELECT COUNT(*) FROM Phim WHERE DangChieu = 1 AND An = 0");
-        int tongPhim = dtCount.Rows.Count > 0 ? Convert.ToInt32(dtCount.Rows[0][0]) : 0;
-        lnkAll.Text = "Tất cả (" + tongPhim + ")";
-        litTongPhimNote.Text = tongPhim.ToString();
 
         HighlightTags(cat, nhan);
     }
@@ -140,8 +174,8 @@ public partial class _Default : Page
 
     protected string Extra(int index)
     {
-        bool hasFilter = !string.IsNullOrEmpty(Request.QueryString["q"]) || 
-                         !string.IsNullOrEmpty(Request.QueryString["cat"]) || 
+        bool hasFilter = !string.IsNullOrEmpty(Request.QueryString["q"]) ||
+                         !string.IsNullOrEmpty(Request.QueryString["cat"]) ||
                          !string.IsNullOrEmpty(Request.QueryString["nhan"]);
         if (hasFilter) return "";
         return index >= SoPhimBanDau ? " more" : "";

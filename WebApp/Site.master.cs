@@ -1,5 +1,5 @@
 using System;
-using System.Data;
+using System.Linq;
 using System.Web.UI;
 
 public partial class SiteMaster : MasterPage
@@ -20,7 +20,6 @@ public partial class SiteMaster : MasterPage
 
         if (isAdminPage)
         {
-            // Trong trang Admin, khong hien thi bat ky menu nao tren topbar theo yeu cau cua nguoi dung
             litNavMenu.Text = "";
         }
         else
@@ -31,23 +30,24 @@ public partial class SiteMaster : MasterPage
         if (dangNhap)
         {
             string tenDangNhap = Convert.ToString(Session["user"]);
-            DataTable dt = Db.Query(
-                "SELECT TenDangNhap, HoTen, Email, SoDienThoai, NgayTao FROM TaiKhoan WHERE TenDangNhap=@u",
-                Db.P("@u", tenDangNhap));
+            Acount khachHang = null;
+            using (var db = DbContextHelper.GetContext())
+            {
+                khachHang = db.Acounts.FirstOrDefault(a => a.Username == tenDangNhap);
+            }
 
-            DataRow khachHang = dt.Rows.Count > 0 ? dt.Rows[0] : null;
-            string hoTen = khachHang == null || khachHang["HoTen"] == DBNull.Value
+            string hoTen = khachHang == null || string.IsNullOrWhiteSpace(khachHang.Fullname)
                 ? Convert.ToString(Session["hoten"])
-                : Convert.ToString(khachHang["HoTen"]);
-            string email = khachHang == null || khachHang["Email"] == DBNull.Value || string.IsNullOrWhiteSpace(Convert.ToString(khachHang["Email"]))
+                : khachHang.Fullname;
+            string email = khachHang == null || string.IsNullOrWhiteSpace(khachHang.Email)
                 ? "Chưa cập nhật"
-                : Convert.ToString(khachHang["Email"]);
-            string dienThoai = khachHang == null || khachHang["SoDienThoai"] == DBNull.Value || string.IsNullOrWhiteSpace(Convert.ToString(khachHang["SoDienThoai"]))
+                : khachHang.Email;
+            string dienThoai = khachHang == null || string.IsNullOrWhiteSpace(khachHang.Phone)
                 ? "Chưa cập nhật"
-                : Convert.ToString(khachHang["SoDienThoai"]);
-            string ngayTao = khachHang == null || khachHang["NgayTao"] == DBNull.Value
+                : khachHang.Phone;
+            string ngayTao = khachHang == null || !khachHang.CreaDate.HasValue
                 ? "Chưa có thông tin"
-                : Convert.ToDateTime(khachHang["NgayTao"]).ToString("dd/MM/yyyy");
+                : khachHang.CreaDate.Value.ToString("dd/MM/yyyy");
 
             litUser.Text =
                 "<div class='customer-menu'>" +
@@ -80,30 +80,35 @@ public partial class SiteMaster : MasterPage
             string currentUser = Convert.ToString(Session["user"]);
             var overrides = !string.IsNullOrEmpty(currentUser) ? Db.GetMenuPermissionOverrides(currentUser) : null;
 
-            DataTable dt = Db.Query("SELECT ID_MN, Lable, UrlLink, OrderKey FROM Menus WHERE Parent = 0 AND Pos = 1 AND Hide = 0 ORDER BY OrderKey ASC");
-            if (dt != null && dt.Rows.Count > 0)
+            using (var db = DbContextHelper.GetContext())
             {
-                var sb = new System.Text.StringBuilder();
-                foreach (DataRow r in dt.Rows)
-                {
-                    long idMn = Convert.ToInt64(r["ID_MN"]);
-                    if (!Db.IsCustomerMenuAllowed(currentUser, idMn, overrides)) continue;
+                var menus = db.Menus
+                    .Where(m => m.Parent == 0 && m.Pos == 1 && (m.Hide == null || m.Hide == false))
+                    .OrderBy(m => m.OrderKey)
+                    .ToList();
 
-                    string lable = Convert.ToString(r["Lable"]);
-                    string rawUrl = Convert.ToString(r["UrlLink"] ?? "Default.aspx");
-                    string url = FormatUrl(rawUrl);
-                    sb.Append("<a href=\"" + System.Web.HttpUtility.HtmlAttributeEncode(url) + "\">" + Db.H(lable) + "</a>");
+                if (menus.Count > 0)
+                {
+                    var sb = new System.Text.StringBuilder();
+                    foreach (var m in menus)
+                    {
+                        if (!Db.IsCustomerMenuAllowed(currentUser, m.ID_MN, overrides)) continue;
+
+                        string lable = m.Lable ?? "";
+                        string rawUrl = m.UrlLink ?? "Default.aspx";
+                        string url = FormatUrl(rawUrl);
+                        sb.Append("<a href=\"" + System.Web.HttpUtility.HtmlAttributeEncode(url) + "\">" + Db.H(lable) + "</a>");
+                    }
+                    litNavMenu.Text = sb.ToString();
+                    return;
                 }
-                litNavMenu.Text = sb.ToString();
-                return;
             }
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine("Loi nap Menus tu SQL: " + ex.Message);
+            System.Diagnostics.Debug.WriteLine("Loi nap Menus tu LINQ: " + ex.Message);
         }
 
-        // Fallback mặc định chỉ khi mất kết nối CSDL hoàn toàn
         litNavMenu.Text =
             "<a href='" + ResolveUrl("~/Default.aspx") + "'>Trang chủ</a>" +
             "<a href='" + ResolveUrl("~/Default.aspx#phim") + "'>Phim</a>" +

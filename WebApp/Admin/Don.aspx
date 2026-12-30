@@ -69,7 +69,7 @@
                         <span class="muted"><%#: Eval("TenPhong") %> · <%# Eval("GioBatDau", "{0:HH:mm dd/MM/yyyy}") %></span>
                     </td>
                     <td><%# string.IsNullOrWhiteSpace(Convert.ToString(Eval("DanhSachGhe"))) ? "<span class='muted' style='font-style:italic;'>Đã giải phóng</span>" : "<span class='badge b-hot'>" + Db.H(Eval("DanhSachGhe")) + "</span>" %></td>
-                    <td><%# Eval("DanhSachBapNuoc") == DBNull.Value || string.IsNullOrEmpty(Eval("DanhSachBapNuoc").ToString()) ? "<span class='muted'>-</span>" : Db.H(Eval("DanhSachBapNuoc")) %></td>
+                    <td><%# Eval("DanhSachBapNuoc") == null || Eval("DanhSachBapNuoc") == DBNull.Value || string.IsNullOrEmpty(Convert.ToString(Eval("DanhSachBapNuoc"))) ? "<span class='muted'>-</span>" : Db.H(Eval("DanhSachBapNuoc")) %></td>
                     <td><strong style="color:var(--grn);"><%# Eval("TongTien", "{0:N0}") %>đ</strong></td>
                     <td><span class="status st-<%# Eval("TrangThai") %>"><%# Db.TrangThaiText(Eval("TrangThai")) %></span></td>
                     <td>

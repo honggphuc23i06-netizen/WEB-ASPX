@@ -1,5 +1,5 @@
 using System;
-using System.Data;
+using System.Linq;
 using System.Web.UI.WebControls;
 
 public partial class AdminMenus : AdminPage
@@ -16,19 +16,45 @@ public partial class AdminMenus : AdminPage
     void BindData()
     {
         Db.EnsurePhanQuyenMenuSchema();
-        DataTable dt = Db.Query("SELECT ID_MN, Parent, Pos, Lable, UrlLink, OrderKey, Hide FROM Menus ORDER BY Pos, Parent, OrderKey");
-        rpt.DataSource = dt;
-        rpt.DataBind();
+        using (var db = DbContextHelper.GetContext())
+        {
+            var list = db.Menus
+                .OrderBy(m => m.Pos)
+                .ThenBy(m => m.Parent)
+                .ThenBy(m => m.OrderKey)
+                .Select(m => new
+                {
+                    m.ID_MN,
+                    Parent = m.Parent ?? 0,
+                    Pos = m.Pos ?? 1,
+                    m.Lable,
+                    m.UrlLink,
+                    OrderKey = m.OrderKey ?? 0,
+                    Hide = m.Hide ?? false
+                })
+                .ToList();
+
+            rpt.DataSource = list;
+            rpt.DataBind();
+        }
     }
 
     void LoadParentDropdown()
     {
-        DataTable roots = Db.Query("SELECT ID_MN, Lable FROM Menus WHERE Parent = 0 AND Pos <> 4 ORDER BY OrderKey");
-        ddlParent.Items.Clear();
-        ddlParent.Items.Add(new ListItem("-- (0) Menu gốc (Parent = 0) --", "0"));
-        foreach (DataRow r in roots.Rows)
+        using (var db = DbContextHelper.GetContext())
         {
-            ddlParent.Items.Add(new ListItem("#" + r["ID_MN"] + " - " + Convert.ToString(r["Lable"]), r["ID_MN"].ToString()));
+            var roots = db.Menus
+                .Where(m => m.Parent == 0 && m.Pos != 4)
+                .OrderBy(m => m.OrderKey)
+                .Select(m => new { m.ID_MN, m.Lable })
+                .ToList();
+
+            ddlParent.Items.Clear();
+            ddlParent.Items.Add(new ListItem("-- (0) Menu gốc (Parent = 0) --", "0"));
+            foreach (var r in roots)
+            {
+                ddlParent.Items.Add(new ListItem("#" + r.ID_MN + " - " + r.Lable, r.ID_MN.ToString()));
+            }
         }
     }
 
@@ -68,10 +94,20 @@ public partial class AdminMenus : AdminPage
         if (long.TryParse(hfEditId.Value, out editId) && editId > 0)
         {
             if (parent == editId) parent = 0;
-            Db.Exec(
-                "UPDATE Menus SET Parent=@p, Pos=@pos, Lable=@l, UrlLink=@u, OrderKey=@ok, UserTest=@ua WHERE ID_MN=@id",
-                Db.P("@p", parent), Db.P("@pos", pos), Db.P("@l", lable),
-                Db.P("@u", url), Db.P("@ok", order), Db.P("@ua", user), Db.P("@id", editId));
+            using (var db = DbContextHelper.GetContext())
+            {
+                var menu = db.Menus.FirstOrDefault(m => m.ID_MN == editId);
+                if (menu != null)
+                {
+                    menu.Parent = parent;
+                    menu.Pos = pos;
+                    menu.Lable = lable;
+                    menu.UrlLink = url;
+                    menu.OrderKey = order;
+                    menu.UserTest = user;
+                    db.SubmitChanges();
+                }
+            }
 
             Db.GhiLogAdmin(user, "Sửa menu", "Cập nhật menu #" + editId + ": " + lable);
             ResetForm();
@@ -82,15 +118,21 @@ public partial class AdminMenus : AdminPage
             return;
         }
 
-        Db.Exec(
-            "INSERT INTO Menus (Parent, Pos, Lable, UrlLink, OrderKey, UserAdd, UserTest, Hide) " +
-            "VALUES (@p, @pos, @l, @u, @ok, @ua, @ua, 0)",
-            Db.P("@p", parent),
-            Db.P("@pos", pos),
-            Db.P("@l", lable),
-            Db.P("@u", url),
-            Db.P("@ok", order),
-            Db.P("@ua", user));
+        using (var db = DbContextHelper.GetContext())
+        {
+            db.Menus.InsertOnSubmit(new Menus
+            {
+                Parent = parent,
+                Pos = pos,
+                Lable = lable,
+                UrlLink = url,
+                OrderKey = order,
+                UserAdd = user,
+                UserTest = user,
+                Hide = false
+            });
+            db.SubmitChanges();
+        }
 
         Db.GhiLogAdmin(user, "Thêm menu", "Thêm danh mục menu: " + lable);
         lblMsg.Text = "Đã thêm danh mục '" + Db.H(lable) + "' vào CSDL thành công!";
@@ -125,63 +167,75 @@ public partial class AdminMenus : AdminPage
 
         if (e.CommandName == "sua")
         {
-            DataTable dt = Db.Query("SELECT ID_MN, Parent, Pos, Lable, UrlLink, OrderKey FROM Menus WHERE ID_MN = @id", Db.P("@id", id));
-            if (dt.Rows.Count > 0)
+            using (var db = DbContextHelper.GetContext())
             {
-                DataRow r = dt.Rows[0];
-                hfEditId.Value = id.ToString();
-                txtLable.Text = Convert.ToString(r["Lable"]);
-                txtUrl.Text = Convert.ToString(r["UrlLink"]);
-                txtOrder.Text = Convert.ToString(r["OrderKey"]);
-                string pVal = Convert.ToString(r["Parent"]);
-                if (ddlParent.Items.FindByValue(pVal) != null) ddlParent.SelectedValue = pVal;
-                string posVal = Convert.ToString(r["Pos"]);
-                if (ddlPos.Items.FindByValue(posVal) != null) ddlPos.SelectedValue = posVal;
+                var r = db.Menus.FirstOrDefault(m => m.ID_MN == id);
+                if (r != null)
+                {
+                    hfEditId.Value = id.ToString();
+                    txtLable.Text = r.Lable ?? "";
+                    txtUrl.Text = r.UrlLink ?? "";
+                    txtOrder.Text = (r.OrderKey ?? 0).ToString();
+                    string pVal = (r.Parent ?? 0).ToString();
+                    if (ddlParent.Items.FindByValue(pVal) != null) ddlParent.SelectedValue = pVal;
+                    string posVal = (r.Pos ?? 1).ToString();
+                    if (ddlPos.Items.FindByValue(posVal) != null) ddlPos.SelectedValue = posVal;
 
-                litFormTitle.Text = "Chỉnh sửa Menu #" + id;
-                btnThem.Text = "Lưu cập nhật Menu";
-                btnHuySua.Visible = true;
-                lblMsg.Text = "Đang chỉnh sửa menu #" + id + ".";
-                lblMsg.CssClass = "msg full";
+                    litFormTitle.Text = "Chỉnh sửa Menu #" + id;
+                    btnThem.Text = "Lưu cập nhật Menu";
+                    btnHuySua.Visible = true;
+                    lblMsg.Text = "Đang chỉnh sửa menu #" + id + ".";
+                    lblMsg.CssClass = "msg full";
+                }
             }
             return;
         }
         else if (e.CommandName == "toggle")
         {
-            Db.Exec("UPDATE Menus SET Hide = CASE WHEN Hide = 1 THEN 0 ELSE 1 END WHERE ID_MN = @id",
-                Db.P("@id", id));
+            using (var db = DbContextHelper.GetContext())
+            {
+                var m = db.Menus.FirstOrDefault(x => x.ID_MN == id);
+                if (m != null)
+                {
+                    m.Hide = !(m.Hide ?? false);
+                    db.SubmitChanges();
+                }
+            }
             lblMsg.Text = "Đã thay đổi trạng thái Ẩn / Hiện của menu #" + id + ".";
             lblMsg.CssClass = "msg full grn";
         }
         else if (e.CommandName == "xoa")
         {
-            DataTable dtPos = Db.Query("SELECT Pos FROM Menus WHERE ID_MN = @id", Db.P("@id", id));
-            if (dtPos.Rows.Count > 0 && Convert.ToInt32(dtPos.Rows[0]["Pos"]) == 4)
+            using (var db = DbContextHelper.GetContext())
             {
-                lblMsg.Text = "Không thể xóa Menu Quản trị hệ thống! Hãy phân quyền theo tài khoản tại mục Tài khoản.";
-                lblMsg.CssClass = "msg full err";
-                return;
-            }
+                var m = db.Menus.FirstOrDefault(x => x.ID_MN == id);
+                if (m != null && m.Pos == 4)
+                {
+                    lblMsg.Text = "Không thể xóa Menu Quản trị hệ thống! Hãy phân quyền theo tài khoản tại mục Tài khoản.";
+                    lblMsg.CssClass = "msg full err";
+                    return;
+                }
 
-            DataTable checkChild = Db.Query("SELECT COUNT(*) FROM Menus WHERE Parent = @id", Db.P("@id", id));
-            int countChild = checkChild.Rows.Count > 0 ? Convert.ToInt32(checkChild.Rows[0][0]) : 0;
-            if (countChild > 0)
-            {
-                lblMsg.Text = "Không thể xóa: Menu này đang chứa các menu con! Vui lòng xóa menu con trước.";
-                lblMsg.CssClass = "msg full err";
-                return;
-            }
+                if (db.Menus.Any(x => x.Parent == id))
+                {
+                    lblMsg.Text = "Không thể xóa: Menu này đang chứa các menu con! Vui lòng xóa menu con trước.";
+                    lblMsg.CssClass = "msg full err";
+                    return;
+                }
 
-            DataTable checkItems = Db.Query("SELECT COUNT(*) FROM PageItems WHERE ID_MN = @id", Db.P("@id", id));
-            int countItems = checkItems.Rows.Count > 0 ? Convert.ToInt32(checkItems.Rows[0][0]) : 0;
-            if (countItems > 0)
-            {
-                lblMsg.Text = "Không thể xóa: Menu này đang được gắn với phim hoặc sản phẩm! Hãy ẩn menu thay vì xóa.";
-                lblMsg.CssClass = "msg full err";
-                return;
-            }
+                if (db.PageItems.Any(x => x.ID_MN == id))
+                {
+                    lblMsg.Text = "Không thể xóa: Menu này đang được gắn với phim hoặc sản phẩm! Hãy ẩn menu thay vì xóa.";
+                    lblMsg.CssClass = "msg full err";
+                    return;
+                }
 
-            Db.Exec("DELETE FROM Menus WHERE ID_MN = @id", Db.P("@id", id));
+                if (m != null)
+                {
+                    db.Menus.DeleteOnSubmit(m);
+                    db.SubmitChanges();
+                }
+            }
             lblMsg.Text = "Đã xóa menu #" + id + " khỏi CSDL thành công.";
             lblMsg.CssClass = "msg full grn";
         }

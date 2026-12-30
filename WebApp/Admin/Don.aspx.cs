@@ -1,7 +1,5 @@
 using System;
-using System.Collections.Generic;
-using System.Data;
-using System.Data.SqlClient;
+using System.Linq;
 using System.Web.UI.WebControls;
 
 public partial class AdminDon : AdminPage
@@ -20,50 +18,86 @@ public partial class AdminDon : AdminPage
         string filter = ddlTrangThai.SelectedValue;
         string kw = (txtTimDon.Text ?? "").Trim();
 
-        var conds = new List<string>();
-        var ps = new List<SqlParameter>();
+        using (var db = DbContextHelper.GetContext())
+        {
+            var query =
+                from d in db.DonDatVes
+                join s in db.SuatChieus on d.MaSuat equals s.MaSuat
+                join p in db.PageItems on s.ID_P equals p.ID_P
+                join pc in db.PhongChieus on s.MaPhong equals pc.MaPhong
+                select new
+                {
+                    d.MaDon,
+                    TenDangNhap = d.Username,
+                    d.ThoiGianDat,
+                    d.TongTien,
+                    d.TrangThai,
+                    TenPhim = p.Title,
+                    s.GioBatDau,
+                    pc.TenPhong
+                };
 
-        if (!string.IsNullOrEmpty(filter))
-        {
-            conds.Add("d.TrangThai = @st");
-            ps.Add(Db.P("@st", filter));
-        }
-        if (!string.IsNullOrEmpty(kw))
-        {
-            int maSo;
-            if (int.TryParse(kw.Replace("#", "").Replace("ZNP-", "").Replace("znp-", ""), out maSo))
+            if (!string.IsNullOrEmpty(filter))
+                query = query.Where(x => x.TrangThai == filter);
+
+            if (!string.IsNullOrEmpty(kw))
             {
-                conds.Add("(d.MaDon = @ma OR d.Username LIKE @kw OR p.TenPhim LIKE @kw)");
-                ps.Add(Db.P("@ma", maSo));
-                ps.Add(Db.P("@kw", "%" + kw + "%"));
+                int maSo;
+                if (int.TryParse(kw.Replace("#", "").Replace("ZNP-", "").Replace("znp-", ""), out maSo))
+                {
+                    query = query.Where(x => x.MaDon == maSo || x.TenDangNhap.Contains(kw) || (x.TenPhim != null && x.TenPhim.Contains(kw)));
+                }
+                else
+                {
+                    query = query.Where(x => x.TenDangNhap.Contains(kw) || (x.TenPhim != null && x.TenPhim.Contains(kw)));
+                }
             }
-            else
+
+            DateTime tuNgay, denNgay;
+            if (DateTime.TryParse(txtTuNgay.Text, out tuNgay))
+                query = query.Where(x => x.ThoiGianDat >= tuNgay.Date);
+            if (DateTime.TryParse(txtDenNgay.Text, out denNgay))
+                query = query.Where(x => x.ThoiGianDat < denNgay.Date.AddDays(1));
+
+            var orders = query.OrderByDescending(x => x.MaDon).ToList();
+            var orderIds = orders.Select(o => o.MaDon).ToList();
+
+            var seatsByOrder = (from c in db.ChiTietDatVes
+                                join g in db.Ghes on c.MaGhe equals g.MaGhe
+                                where orderIds.Contains(c.MaDon)
+                                orderby g.Hang, g.SoGhe
+                                select new { c.MaDon, Seat = g.Hang.ToString() + g.SoGhe })
+                               .ToList()
+                               .GroupBy(x => x.MaDon)
+                               .ToDictionary(g => g.Key, g => string.Join(", ", g.Select(x => x.Seat)));
+
+            var snacksByOrder = (from cb in db.ChiTietBapNuocs
+                                 join sp in db.PageItems on cb.ID_P equals sp.ID_P
+                                 where orderIds.Contains(cb.MaDon)
+                                 orderby cb.MaCTBN
+                                 select new { cb.MaDon, cb.SoLuong, TenSP = sp.Title })
+                                .ToList()
+                                .GroupBy(x => x.MaDon)
+                                .ToDictionary(g => g.Key, g => string.Join(", ", g.Select(x => x.SoLuong + "x " + x.TenSP)));
+
+            var viewModels = orders.Select(o => new
             {
-                conds.Add("(d.Username LIKE @kw OR p.TenPhim LIKE @kw)");
-                ps.Add(Db.P("@kw", "%" + kw + "%"));
-            }
-        }
-        DateTime tuNgay, denNgay;
-        if (DateTime.TryParse(txtTuNgay.Text, out tuNgay))
-        {
-            conds.Add("d.ThoiGianDat >= @tu");
-            ps.Add(Db.P("@tu", tuNgay.Date));
-        }
-        if (DateTime.TryParse(txtDenNgay.Text, out denNgay))
-        {
-            conds.Add("d.ThoiGianDat < @den");
-            ps.Add(Db.P("@den", denNgay.Date.AddDays(1)));
+                o.MaDon,
+                o.TenDangNhap,
+                o.ThoiGianDat,
+                o.TongTien,
+                o.TrangThai,
+                o.TenPhim,
+                o.GioBatDau,
+                o.TenPhong,
+                DanhSachGhe = seatsByOrder.ContainsKey(o.MaDon) ? seatsByOrder[o.MaDon] : "",
+                DanhSachBapNuoc = snacksByOrder.ContainsKey(o.MaDon) ? snacksByOrder[o.MaDon] : ""
+            }).ToList();
+
+            rpt.DataSource = viewModels;
+            rpt.DataBind();
         }
 
-        string sql = Db.DonSelect;
-        if (conds.Count > 0)
-        {
-            sql += "WHERE " + string.Join(" AND ", conds) + " ";
-        }
-        sql += "ORDER BY d.MaDon DESC";
-
-        rpt.DataSource = Db.Query(sql, ps.ToArray());
-        rpt.DataBind();
         LoadThongKe();
     }
 
@@ -83,22 +117,15 @@ public partial class AdminDon : AdminPage
 
     void LoadThongKe()
     {
-        DataTable dt = Db.Query(
-            "SELECT " +
-            "  COUNT(*) AS TongDon, " +
-            "  SUM(CASE WHEN TrangThai='DaThanhToan' THEN 1 ELSE 0 END) AS DaThanhToan, " +
-            "  SUM(CASE WHEN TrangThai='ChoThanhToan' THEN 1 ELSE 0 END) AS ChoThanhToan, " +
-            "  SUM(CASE WHEN TrangThai='DaHuy' THEN 1 ELSE 0 END) AS DaHuy, " +
-            "  ISNULL(SUM(CASE WHEN TrangThai='DaThanhToan' THEN TongTien ELSE 0 END), 0) AS DoanhThu " +
-            "FROM DonDatVe");
-        if (dt.Rows.Count > 0)
+        using (var db = DbContextHelper.GetContext())
         {
-            DataRow r = dt.Rows[0];
-            lblTongDon.Text = Convert.ToString(r["TongDon"]);
-            lblDaTT.Text = Convert.ToString(r["DaThanhToan"]);
-            lblChoTT.Text = Convert.ToString(r["ChoThanhToan"]);
-            lblDaHuy.Text = Convert.ToString(r["DaHuy"]);
-            lblDoanhThu.Text = string.Format("{0:N0}đ", r["DoanhThu"]);
+            var all = db.DonDatVes.Select(d => new { d.TrangThai, d.TongTien }).ToList();
+            lblTongDon.Text = all.Count.ToString();
+            lblDaTT.Text = all.Count(d => d.TrangThai == "DaThanhToan").ToString();
+            lblChoTT.Text = all.Count(d => d.TrangThai == "ChoThanhToan").ToString();
+            lblDaHuy.Text = all.Count(d => d.TrangThai == "DaHuy").ToString();
+            long doanhThu = all.Where(d => d.TrangThai == "DaThanhToan").Sum(d => (long)d.TongTien);
+            lblDoanhThu.Text = string.Format("{0:N0}đ", doanhThu);
         }
     }
 

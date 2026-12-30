@@ -1,7 +1,5 @@
 using System;
-using System.Collections.Generic;
-using System.Data;
-using System.Data.SqlClient;
+using System.Linq;
 using System.Web.UI.WebControls;
 
 public partial class AdminTaiKhoan : AdminPage
@@ -15,42 +13,67 @@ public partial class AdminTaiKhoan : AdminPage
     {
         Db.EnsurePhanQuyenMenuSchema();
         string kw = (txtTim.Text ?? "").Trim();
-        string sql =
-            "SELECT a.Username, a.Fullname, a.Email, a.Phone, ISNULL(a.Permission, 2) AS Permission, " +
-            "       ISNULL(a.Lock, 0) AS BiKhoa, ISNULL(a.DiemTichLuy, 0) AS DiemTichLuy, " +
-            "       ISNULL(NULLIF(a.HangThanhVien, N''), N'Member') AS HangThanhVien, " +
-            "       (SELECT COUNT(*) FROM dbo.DonDatVe d WHERE d.Username = a.Username AND d.TrangThai = 'DaThanhToan') AS SoDon " +
-            "FROM dbo.Acounts a ";
 
-        DataTable dt;
-        if (!string.IsNullOrEmpty(kw))
+        using (var db = DbContextHelper.GetContext())
         {
-            sql += "WHERE a.Username LIKE @kw OR a.Fullname LIKE @kw OR a.Email LIKE @kw OR a.Phone LIKE @kw ";
-            sql += "ORDER BY a.Permission ASC, a.CreaDate DESC";
-            dt = Db.Query(sql, Db.P("@kw", "%" + kw + "%"));
-        }
-        else
-        {
-            sql += "ORDER BY a.Permission ASC, a.CreaDate DESC";
-            dt = Db.Query(sql);
-        }
+            var query = db.Acounts.AsQueryable();
+            if (!string.IsNullOrEmpty(kw))
+            {
+                query = query.Where(a =>
+                    a.Username.Contains(kw) ||
+                    (a.Fullname != null && a.Fullname.Contains(kw)) ||
+                    (a.Email != null && a.Email.Contains(kw)) ||
+                    (a.Phone != null && a.Phone.Contains(kw)));
+            }
 
-        dt.Columns.Add("MenuSummary", typeof(string));
-        int totalAdminMenus = Convert.ToInt32(Db.Query("SELECT COUNT(*) FROM dbo.Menus WHERE Pos = 4 AND Hide = 0").Rows[0][0]);
-        foreach (DataRow r in dt.Rows)
-        {
-            string u = Convert.ToString(r["Username"]);
-            int allowedAdmin = Db.GetAllowedAdminMenus(u).Rows.Count;
-            if (allowedAdmin == totalAdminMenus && totalAdminMenus > 0)
-                r["MenuSummary"] = "Toàn quyền (" + allowedAdmin + "/" + totalAdminMenus + " menu QT)";
-            else if (allowedAdmin > 0)
-                r["MenuSummary"] = "Cấp " + allowedAdmin + "/" + totalAdminMenus + " menu QT";
-            else
-                r["MenuSummary"] = "Chỉ menu Khách hàng";
-        }
+            var accounts = query
+                .OrderBy(a => a.Permission ?? 2)
+                .ThenByDescending(a => a.CreaDate)
+                .Select(a => new
+                {
+                    a.Username,
+                    a.Fullname,
+                    a.Email,
+                    a.Phone,
+                    Permission = (int)(a.Permission ?? 2),
+                    BiKhoa = a.Lock ?? false,
+                    DiemTichLuy = a.DiemTichLuy ?? 0,
+                    HangThanhVien = (a.HangThanhVien == null || a.HangThanhVien == "") ? "Member" : a.HangThanhVien,
+                    SoDon = db.DonDatVes.Count(d => d.Username == a.Username && d.TrangThai == "DaThanhToan")
+                })
+                .ToList();
 
-        rpt.DataSource = dt;
-        rpt.DataBind();
+            int totalAdminMenus = db.Menus.Count(m => m.Pos == 4 && (m.Hide == null || m.Hide == false));
+
+            var viewModels = accounts.Select(a =>
+            {
+                int allowedAdmin = Db.GetAllowedAdminMenus(a.Username).Count;
+                string summary;
+                if (allowedAdmin == totalAdminMenus && totalAdminMenus > 0)
+                    summary = "Toàn quyền (" + allowedAdmin + "/" + totalAdminMenus + " menu QT)";
+                else if (allowedAdmin > 0)
+                    summary = "Cấp " + allowedAdmin + "/" + totalAdminMenus + " menu QT";
+                else
+                    summary = "Chỉ menu Khách hàng";
+
+                return new
+                {
+                    a.Username,
+                    a.Fullname,
+                    a.Email,
+                    a.Phone,
+                    a.Permission,
+                    a.BiKhoa,
+                    a.DiemTichLuy,
+                    a.HangThanhVien,
+                    a.SoDon,
+                    MenuSummary = summary
+                };
+            }).ToList();
+
+            rpt.DataSource = viewModels;
+            rpt.DataBind();
+        }
     }
 
     protected void btnTim_Click(object sender, EventArgs e) { Bind(); }
@@ -64,52 +87,59 @@ public partial class AdminTaiKhoan : AdminPage
     void OpenMenuPermissions(string targetUser)
     {
         Db.EnsurePhanQuyenMenuSchema();
-        DataTable dtUser = Db.Query("SELECT Username, Fullname, ISNULL(Permission, 2) AS Permission FROM dbo.Acounts WHERE Username = @u", Db.P("@u", targetUser));
-        if (dtUser.Rows.Count == 0) return;
-
-        int perm = Convert.ToInt32(dtUser.Rows[0]["Permission"]);
-        bool isSuper = Db.IsSuperAdmin(targetUser, perm);
-        var overrides = Db.GetMenuPermissionOverrides(targetUser);
-
-        hfTargetUser.Value = targetUser;
-        litTargetUser.Text = Db.H(targetUser) + " (" + Db.H(dtUser.Rows[0]["Fullname"]) + ")";
-
-        // 1. Nạp danh sách Menu Quản trị (Pos = 4)
-        DataTable dtAdmin = Db.Query("SELECT ID_MN, Lable, UrlLink FROM dbo.Menus WHERE Pos = 4 AND Hide = 0 ORDER BY OrderKey ASC");
-        cblAdminMenus.Items.Clear();
-        foreach (DataRow r in dtAdmin.Rows)
+        using (var db = DbContextHelper.GetContext())
         {
-            long idMn = Convert.ToInt64(r["ID_MN"]);
-            var item = new ListItem(Convert.ToString(r["Lable"]) + " (" + Convert.ToString(r["UrlLink"]) + ")", idMn.ToString());
+            var acc = db.Acounts.FirstOrDefault(a => a.Username == targetUser);
+            if (acc == null) return;
+
+            int perm = acc.Permission ?? 2;
+            bool isSuper = Db.IsSuperAdmin(targetUser, perm);
+            var overrides = Db.GetMenuPermissionOverrides(targetUser);
+
+            hfTargetUser.Value = targetUser;
+            litTargetUser.Text = Db.H(targetUser) + " (" + Db.H(acc.Fullname) + ")";
+
+            var adminMenus = db.Menus
+                .Where(m => m.Pos == 4 && (m.Hide == null || m.Hide == false))
+                .OrderBy(m => m.OrderKey)
+                .ToList();
+
+            cblAdminMenus.Items.Clear();
+            foreach (var r in adminMenus)
+            {
+                var item = new ListItem((r.Lable ?? "") + " (" + (r.UrlLink ?? "") + ")", r.ID_MN.ToString());
+                if (isSuper)
+                    item.Selected = true;
+                else if (overrides.ContainsKey(r.ID_MN))
+                    item.Selected = overrides[r.ID_MN];
+                else
+                    item.Selected = (perm == 1);
+                cblAdminMenus.Items.Add(item);
+            }
+
+            var userMenus = db.Menus
+                .Where(m => m.Parent == 0 && m.Pos == 1 && (m.Hide == null || m.Hide == false))
+                .OrderBy(m => m.OrderKey)
+                .ToList();
+
+            cblUserMenus.Items.Clear();
+            foreach (var r in userMenus)
+            {
+                var item = new ListItem((r.Lable ?? "") + " (" + (r.UrlLink ?? "") + ")", r.ID_MN.ToString());
+                item.Selected = Db.IsCustomerMenuAllowed(targetUser, r.ID_MN, overrides);
+                cblUserMenus.Items.Add(item);
+            }
+
+            pnlPhanQuyen.Visible = true;
             if (isSuper)
-                item.Selected = true;
-            else if (overrides.ContainsKey(idMn))
-                item.Selected = overrides[idMn];
+            {
+                lblMsg.Text = "Lưu ý: Tài khoản quản trị gốc 'admin' luôn giữ toàn quyền tất cả Menu Quản trị để tránh mất quyền truy cập hệ thống.";
+                lblMsg.CssClass = "msg full";
+            }
             else
-                item.Selected = (perm == 1);
-            cblAdminMenus.Items.Add(item);
-        }
-
-        // 2. Nạp danh sách Menu Khách hàng (Pos = 1)
-        DataTable dtUserMenus = Db.Query("SELECT ID_MN, Lable, UrlLink FROM dbo.Menus WHERE Parent = 0 AND Pos = 1 AND Hide = 0 ORDER BY OrderKey ASC");
-        cblUserMenus.Items.Clear();
-        foreach (DataRow r in dtUserMenus.Rows)
-        {
-            long idMn = Convert.ToInt64(r["ID_MN"]);
-            var item = new ListItem(Convert.ToString(r["Lable"]) + " (" + Convert.ToString(r["UrlLink"]) + ")", idMn.ToString());
-            item.Selected = Db.IsCustomerMenuAllowed(targetUser, idMn, overrides);
-            cblUserMenus.Items.Add(item);
-        }
-
-        pnlPhanQuyen.Visible = true;
-        if (isSuper)
-        {
-            lblMsg.Text = "Lưu ý: Tài khoản quản trị gốc 'admin' luôn giữ toàn quyền tất cả Menu Quản trị để tránh mất quyền truy cập hệ thống.";
-            lblMsg.CssClass = "msg full";
-        }
-        else
-        {
-            lblMsg.Text = "";
+            {
+                lblMsg.Text = "";
+            }
         }
     }
 
@@ -124,47 +154,49 @@ public partial class AdminTaiKhoan : AdminPage
         bool isSuper = Db.IsSuperAdmin(targetUser, perm);
 
         int adminCount = 0;
-        using (var cn = new SqlConnection(Db.ConnStr))
+        using (var db = DbContextHelper.GetContext())
         {
-            cn.Open();
-            using (var tx = cn.BeginTransaction())
+            db.Connection.Open();
+            using (var tx = db.Connection.BeginTransaction())
             {
+                db.Transaction = tx;
                 try
                 {
-                    using (var cmdDel = new SqlCommand("DELETE FROM dbo.PhanQuyenMenu WHERE Username = @u", cn, tx))
+                    var oldRows = db.PhanQuyenMenus.Where(p => p.Username == targetUser).ToList();
+                    if (oldRows.Count > 0)
                     {
-                        cmdDel.Parameters.AddWithValue("@u", targetUser);
-                        cmdDel.ExecuteNonQuery();
+                        db.PhanQuyenMenus.DeleteAllOnSubmit(oldRows);
+                        db.SubmitChanges();
                     }
 
+                    DateTime now = DateTime.Now;
                     foreach (ListItem item in cblAdminMenus.Items)
                     {
                         long idMn = long.Parse(item.Value);
                         bool allow = isSuper ? true : item.Selected;
                         if (allow) adminCount++;
-                        using (var cmdIns = new SqlCommand(
-                            "INSERT INTO dbo.PhanQuyenMenu (Username, ID_MN, ChoPhep, NgayCapNhat) VALUES (@u, @m, @c, GETDATE())", cn, tx))
+                        db.PhanQuyenMenus.InsertOnSubmit(new PhanQuyenMenu
                         {
-                            cmdIns.Parameters.AddWithValue("@u", targetUser);
-                            cmdIns.Parameters.AddWithValue("@m", idMn);
-                            cmdIns.Parameters.AddWithValue("@c", allow);
-                            cmdIns.ExecuteNonQuery();
-                        }
+                            Username = targetUser,
+                            ID_MN = idMn,
+                            ChoPhep = allow,
+                            NgayCapNhat = now
+                        });
                     }
 
                     foreach (ListItem item in cblUserMenus.Items)
                     {
                         long idMn = long.Parse(item.Value);
-                        using (var cmdIns = new SqlCommand(
-                            "INSERT INTO dbo.PhanQuyenMenu (Username, ID_MN, ChoPhep, NgayCapNhat) VALUES (@u, @m, @c, GETDATE())", cn, tx))
+                        db.PhanQuyenMenus.InsertOnSubmit(new PhanQuyenMenu
                         {
-                            cmdIns.Parameters.AddWithValue("@u", targetUser);
-                            cmdIns.Parameters.AddWithValue("@m", idMn);
-                            cmdIns.Parameters.AddWithValue("@c", item.Selected);
-                            cmdIns.ExecuteNonQuery();
-                        }
+                            Username = targetUser,
+                            ID_MN = idMn,
+                            ChoPhep = item.Selected,
+                            NgayCapNhat = now
+                        });
                     }
 
+                    db.SubmitChanges();
                     tx.Commit();
                 }
                 catch
@@ -188,7 +220,16 @@ public partial class AdminTaiKhoan : AdminPage
         string currentAdmin = Convert.ToString(Session["user"]);
         if (string.IsNullOrEmpty(targetUser)) return;
 
-        Db.Exec("DELETE FROM dbo.PhanQuyenMenu WHERE Username = @u", Db.P("@u", targetUser));
+        using (var db = DbContextHelper.GetContext())
+        {
+            var rows = db.PhanQuyenMenus.Where(p => p.Username == targetUser).ToList();
+            if (rows.Count > 0)
+            {
+                db.PhanQuyenMenus.DeleteAllOnSubmit(rows);
+                db.SubmitChanges();
+            }
+        }
+
         Db.GhiLogAdmin(currentAdmin, "Đặt lại quyền Menu", "Đặt lại phân quyền menu mặc định cho tài khoản '" + targetUser + "'");
         lblMsg.Text = "✓ Đã đặt lại quyền Menu mặc định theo vai trò cho tài khoản '" + Db.H(targetUser) + "'.";
         lblMsg.CssClass = "msg full grn";
@@ -222,43 +263,46 @@ public partial class AdminTaiKhoan : AdminPage
             return;
         }
 
-        if (e.CommandName == "lock")
+        using (var db = DbContextHelper.GetContext())
         {
-            DataTable dtOther = Db.Query(
-                "SELECT COUNT(*) AS Cnt FROM dbo.Acounts WHERE Permission=1 AND ISNULL(Lock,0)=0 AND ISNULL(Active,1)=1 AND Username<>@u",
-                Db.P("@u", targetUser));
-            DataTable dtTarget = Db.Query(
-                "SELECT COUNT(*) AS Cnt FROM dbo.Acounts WHERE Username=@u AND Permission=1 AND ISNULL(Lock,0)=0 AND ISNULL(Active,1)=1",
-                Db.P("@u", targetUser));
-            if (Convert.ToInt32(dtTarget.Rows[0]["Cnt"]) > 0 && Convert.ToInt32(dtOther.Rows[0]["Cnt"]) == 0)
+            var acc = db.Acounts.FirstOrDefault(a => a.Username == targetUser);
+            if (acc == null) return;
+
+            bool isTargetActiveAdmin = (acc.Permission ?? 2) == 1 && !(acc.Lock ?? false) && (acc.Active ?? true);
+            bool hasOtherActiveAdmin = db.Acounts.Any(a =>
+                a.Username != targetUser &&
+                a.Permission == 1 &&
+                (a.Lock == null || a.Lock == false) &&
+                (a.Active == null || a.Active == true));
+
+            if (e.CommandName == "lock")
             {
-                lblMsg.Text = "Không thể khóa tài khoản Quản trị viên hoạt động cuối cùng!";
-                lblMsg.CssClass = "msg full err";
-                return;
+                if (isTargetActiveAdmin && !hasOtherActiveAdmin)
+                {
+                    lblMsg.Text = "Không thể khóa tài khoản Quản trị viên hoạt động cuối cùng!";
+                    lblMsg.CssClass = "msg full err";
+                    return;
+                }
+                acc.Lock = !(acc.Lock ?? false);
+                db.SubmitChanges();
+                Db.GhiLogAdmin(currentAdmin, "Khóa/Mở tài khoản", "Thay đổi trạng thái khóa của tài khoản: " + targetUser);
+                lblMsg.Text = "Đã cập nhật trạng thái khóa cho tài khoản '" + Db.H(targetUser) + "'.";
+                lblMsg.CssClass = "msg full grn";
             }
-            Db.Exec("UPDATE dbo.Acounts SET Lock = CASE WHEN ISNULL(Lock, 0) = 1 THEN 0 ELSE 1 END WHERE Username = @u", Db.P("@u", targetUser));
-            Db.GhiLogAdmin(currentAdmin, "Khóa/Mở tài khoản", "Thay đổi trạng thái khóa của tài khoản: " + targetUser);
-            lblMsg.Text = "Đã cập nhật trạng thái khóa cho tài khoản '" + Db.H(targetUser) + "'.";
-            lblMsg.CssClass = "msg full grn";
-        }
-        else if (e.CommandName == "role")
-        {
-            DataTable dtOther = Db.Query(
-                "SELECT COUNT(*) AS Cnt FROM dbo.Acounts WHERE Permission=1 AND ISNULL(Lock,0)=0 AND ISNULL(Active,1)=1 AND Username<>@u",
-                Db.P("@u", targetUser));
-            DataTable dtTarget = Db.Query(
-                "SELECT COUNT(*) AS Cnt FROM dbo.Acounts WHERE Username=@u AND Permission=1 AND ISNULL(Lock,0)=0 AND ISNULL(Active,1)=1",
-                Db.P("@u", targetUser));
-            if (Convert.ToInt32(dtTarget.Rows[0]["Cnt"]) > 0 && Convert.ToInt32(dtOther.Rows[0]["Cnt"]) == 0)
+            else if (e.CommandName == "role")
             {
-                lblMsg.Text = "Không thể hạ quyền tài khoản Quản trị viên hoạt động cuối cùng!";
-                lblMsg.CssClass = "msg full err";
-                return;
+                if (isTargetActiveAdmin && !hasOtherActiveAdmin)
+                {
+                    lblMsg.Text = "Không thể hạ quyền tài khoản Quản trị viên hoạt động cuối cùng!";
+                    lblMsg.CssClass = "msg full err";
+                    return;
+                }
+                acc.Permission = (byte)((acc.Permission ?? 2) == 1 ? 2 : 1);
+                db.SubmitChanges();
+                Db.GhiLogAdmin(currentAdmin, "Phân quyền tài khoản", "Chuyển đổi quyền Admin/Khách cho tài khoản: " + targetUser);
+                lblMsg.Text = "Đã cập nhật quyền hạn cho tài khoản '" + Db.H(targetUser) + "'.";
+                lblMsg.CssClass = "msg full grn";
             }
-            Db.Exec("UPDATE dbo.Acounts SET Permission = CASE WHEN ISNULL(Permission, 2) = 1 THEN 2 ELSE 1 END WHERE Username = @u", Db.P("@u", targetUser));
-            Db.GhiLogAdmin(currentAdmin, "Phân quyền tài khoản", "Chuyển đổi quyền Admin/Khách cho tài khoản: " + targetUser);
-            lblMsg.Text = "Đã cập nhật quyền hạn cho tài khoản '" + Db.H(targetUser) + "'.";
-            lblMsg.CssClass = "msg full grn";
         }
 
         Bind();

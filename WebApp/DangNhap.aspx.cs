@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Concurrent;
-using System.Data;
+using System.Linq;
 using System.Web.UI;
 
 public partial class DangNhap : Page
@@ -65,14 +65,16 @@ public partial class DangNhap : Page
             return;
         }
 
-        // Cho phép đăng nhập bằng TenDangNhap hoặc Email/SoDienThoai
-        DataTable dt = Db.Query(
-            "SELECT Username AS TenDangNhap, Fullname AS HoTen, Permission AS QuyenHan, ISNULL(Lock, 0) AS BiKhoa, ISNULL(Active, 1) AS KichHoat " +
-            "FROM dbo.Acounts " +
-            "WHERE (Username=@u OR Email=@u OR Phone=@u) AND Password=@p",
-            Db.P("@u", input), Db.P("@p", Db.HashMatKhau(pass)));
+        string hashed = Db.HashMatKhau(pass);
+        Acount acc;
+        using (var db = DbContextHelper.GetContext())
+        {
+            acc = db.Acounts.FirstOrDefault(a =>
+                (a.Username == input || a.Email == input || a.Phone == input) &&
+                a.Password == hashed);
+        }
 
-        if (dt.Rows.Count == 0)
+        if (acc == null)
         {
             var cur = _attempts.AddOrUpdate(
                 key,
@@ -94,8 +96,9 @@ public partial class DangNhap : Page
             return;
         }
 
-        DataRow r = dt.Rows[0];
-        if (Convert.ToBoolean(r["BiKhoa"]) || !Convert.ToBoolean(r["KichHoat"]))
+        bool biKhoa = acc.Lock ?? false;
+        bool kichHoat = acc.Active ?? true;
+        if (biKhoa || !kichHoat)
         {
             lblMsg.Text = "Tài khoản này đang bị khóa bởi quản trị viên. Vui lòng liên hệ rạp để được hỗ trợ.";
             return;
@@ -105,9 +108,9 @@ public partial class DangNhap : Page
         _attempts.TryRemove(key, out removed);
 
         Session.Clear();
-        Session["user"] = Convert.ToString(r["TenDangNhap"]);
-        Session["hoten"] = Convert.ToString(r["HoTen"]);
-        Session["quyen"] = Convert.ToInt32(r["QuyenHan"]);
+        Session["user"] = acc.Username;
+        Session["hoten"] = acc.Fullname ?? acc.Username;
+        Session["quyen"] = (int)(acc.Permission ?? 2);
 
         string back = Request.QueryString["returnUrl"];
         Uri relUri;
@@ -118,7 +121,7 @@ public partial class DangNhap : Page
             && back.IndexOf('\r') < 0
             && back.IndexOf('\n') < 0
             && Uri.TryCreate(back, UriKind.Relative, out relUri);
-        string firstAdmin = Db.FirstAllowedAdminUrl(Convert.ToString(r["TenDangNhap"]));
+        string firstAdmin = Db.FirstAllowedAdminUrl(acc.Username);
         if (noiBo) Response.Redirect(back);
         else if (!string.IsNullOrEmpty(firstAdmin)) Response.Redirect(firstAdmin);
         else Response.Redirect("~/Default.aspx");

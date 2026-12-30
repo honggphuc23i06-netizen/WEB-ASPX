@@ -36,7 +36,7 @@
                     <td><strong><%#: Eval("TenSP") %></strong></td>
                     <td><span class="badge b-hot"><%# Db.LoaiSPText(Eval("Loai")) %></span></td>
                     <td><%# Eval("Gia", "{0:N0}") %>đ</td>
-                    <td><%# Eval("GiaKM") == DBNull.Value ? "-" : string.Format("<span style='color:var(--grn); font-weight:bold;'>{0:N0}đ</span>", Eval("GiaKM")) %></td>
+                    <td><%# Eval("GiaKM") == null || Eval("GiaKM") == DBNull.Value ? "-" : string.Format("<span style='color:var(--grn); font-weight:bold;'>{0:N0}đ</span>", Eval("GiaKM")) %></td>
                     <td><%# Convert.ToBoolean(Eval("An")) ? "<span style='color:var(--mut);'>Đang ẩn</span>" : "<span style='color:var(--grn);'>Đang bán</span>" %></td>
                     <td>
                         <asp:LinkButton runat="server" CommandName="sua" CommandArgument='<%# Eval("MaSP") %>' CssClass="btn sm ghost" style="color:#3b82f6;">Sửa</asp:LinkButton>

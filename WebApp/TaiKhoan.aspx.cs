@@ -1,5 +1,5 @@
 using System;
-using System.Data;
+using System.Linq;
 using System.Web.UI;
 
 public partial class TaiKhoan : Page
@@ -29,96 +29,79 @@ public partial class TaiKhoan : Page
     void LoadUserData()
     {
         string username = Convert.ToString(Session["user"]);
-        DataTable dt = Db.Query(
-            "SELECT Username, Fullname, Email, Phone, NgaySinh, GioiTinh, DiaChi, DiemTichLuy, HangThanhVien, CreaDate, " +
-            "       ISNULL(NotifyVeEmail, 1) AS NotifyVeEmail, ISNULL(NotifyKhuyenMai, 1) AS NotifyKhuyenMai, ISNULL(NotifySinhNhat, 1) AS NotifySinhNhat " +
-            "FROM dbo.Acounts WHERE Username=@u",
-            Db.P("@u", username));
-
-        if (dt.Rows.Count == 0)
+        using (var db = DbContextHelper.GetContext())
         {
-            Response.Redirect("~/DangNhap.aspx", true);
-            return;
+            var r = db.Acounts.FirstOrDefault(a => a.Username == username);
+            if (r == null)
+            {
+                Response.Redirect("~/DangNhap.aspx", true);
+                return;
+            }
+
+            string hoTen = string.IsNullOrWhiteSpace(r.Fullname) ? username : r.Fullname;
+            string email = r.Email ?? "";
+            string phone = r.Phone ?? "";
+            string diaChi = r.DiaChi ?? "";
+            string hangThanhVien = string.IsNullOrWhiteSpace(r.HangThanhVien) ? "VIP Member" : r.HangThanhVien;
+            int diem = r.DiemTichLuy ?? 0;
+            DateTime creaDate = r.CreaDate ?? DateTime.Now;
+
+            txtHoTen.Text = hoTen;
+            txtEmail.Text = email;
+            txtPhone.Text = phone;
+            txtDiaChi.Text = diaChi;
+
+            if (r.NgaySinh.HasValue)
+            {
+                txtNgaySinh.Text = r.NgaySinh.Value.ToString("yyyy-MM-dd");
+            }
+
+            string gioiTinh = (r.GioiTinh ?? "Nam").Trim();
+            if (gioiTinh.Equals("Nữ", StringComparison.OrdinalIgnoreCase))
+            {
+                rbNu.Checked = true;
+                rbNam.Checked = false;
+                rbKhac.Checked = false;
+            }
+            else if (gioiTinh.Equals("Khác", StringComparison.OrdinalIgnoreCase))
+            {
+                rbKhac.Checked = true;
+                rbNam.Checked = false;
+                rbNu.Checked = false;
+            }
+            else
+            {
+                rbNam.Checked = true;
+                rbNu.Checked = false;
+                rbKhac.Checked = false;
+            }
+
+            string initials = GetInitials(hoTen);
+            litAvatarInitials.Text = Db.H(initials);
+            litTopFullName.Text = Db.H(hoTen);
+            litTopBadge.Text = Db.H(hangThanhVien);
+
+            litCardTier.Text = Db.H(hangThanhVien.ToUpper());
+            litCardNumber.Text = BuildMemberCardNumber(username);
+            litCardHolder.Text = Db.H(hoTen.ToUpper());
+            litCardSince.Text = creaDate.ToString("MM/yyyy");
+            litDiemTichLuy.Text = diem.ToString("N0");
+
+            chkVeEmail.Checked = r.NotifyVeEmail ?? true;
+            chkKhuyenMai.Checked = r.NotifyKhuyenMai ?? true;
+            chkSinhNhat.Checked = r.NotifySinhNhat ?? true;
+
+            var paidOrders = db.DonDatVes
+                .Where(d => d.Username == username && d.TrangThai == "DaThanhToan")
+                .Select(d => d.TongTien)
+                .ToList();
+
+            int tongVe = paidOrders.Count;
+            long tongTien = paidOrders.Sum(t => (long)t);
+
+            litTongVe.Text = tongVe.ToString("N0");
+            litTongChiTieu.Text = tongTien.ToString("N0") + " đ";
         }
-
-        DataRow r = dt.Rows[0];
-        string hoTen = Convert.ToString(r["Fullname"] ?? "");
-        if (string.IsNullOrWhiteSpace(hoTen)) hoTen = username;
-
-        string email = Convert.ToString(r["Email"] ?? "");
-        string phone = Convert.ToString(r["Phone"] ?? "");
-        string diaChi = Convert.ToString(r["DiaChi"] ?? "");
-        string hangThanhVien = Convert.ToString(r["HangThanhVien"] ?? "VIP Member");
-        if (string.IsNullOrWhiteSpace(hangThanhVien)) hangThanhVien = "VIP Member";
-
-        int diem = r["DiemTichLuy"] != DBNull.Value ? Convert.ToInt32(r["DiemTichLuy"]) : 0;
-        DateTime creaDate = r["CreaDate"] != DBNull.Value ? Convert.ToDateTime(r["CreaDate"]) : DateTime.Now;
-
-        // Điền vào form Profile
-        txtHoTen.Text = hoTen;
-        txtEmail.Text = email;
-        txtPhone.Text = phone;
-        txtDiaChi.Text = diaChi;
-
-        if (r["NgaySinh"] != DBNull.Value)
-        {
-            txtNgaySinh.Text = Convert.ToDateTime(r["NgaySinh"]).ToString("yyyy-MM-dd");
-        }
-
-        string gioiTinh = Convert.ToString(r["GioiTinh"] ?? "Nam").Trim();
-        if (gioiTinh.Equals("Nữ", StringComparison.OrdinalIgnoreCase))
-        {
-            rbNu.Checked = true;
-            rbNam.Checked = false;
-            rbKhac.Checked = false;
-        }
-        else if (gioiTinh.Equals("Khác", StringComparison.OrdinalIgnoreCase))
-        {
-            rbKhac.Checked = true;
-            rbNam.Checked = false;
-            rbNu.Checked = false;
-        }
-        else
-        {
-            rbNam.Checked = true;
-            rbNu.Checked = false;
-            rbKhac.Checked = false;
-        }
-
-        // Tạo ký tự Avatar viết tắt
-        string initials = GetInitials(hoTen);
-        litAvatarInitials.Text = Db.H(initials);
-        litTopFullName.Text = Db.H(hoTen);
-        litTopBadge.Text = Db.H(hangThanhVien);
-
-        // Tab Thẻ Thành Viên
-        litCardTier.Text = Db.H(hangThanhVien.ToUpper());
-        litCardNumber.Text = BuildMemberCardNumber(username);
-        litCardHolder.Text = Db.H(hoTen.ToUpper());
-        litCardSince.Text = creaDate.ToString("MM/yyyy");
-        litDiemTichLuy.Text = diem.ToString("N0");
-
-        // Tab Cài đặt thông báo
-        chkVeEmail.Checked = Convert.ToBoolean(r["NotifyVeEmail"]);
-        chkKhuyenMai.Checked = Convert.ToBoolean(r["NotifyKhuyenMai"]);
-        chkSinhNhat.Checked = Convert.ToBoolean(r["NotifySinhNhat"]);
-
-        // Lấy thống kê đơn vé
-        DataTable dtDon = Db.Query(
-            "SELECT COUNT(DISTINCT d.MaDon) AS TongDon, ISNULL(SUM(d.TongTien), 0) AS TongTien " +
-            "FROM dbo.DonDatVe d WHERE d.Username=@u AND d.TrangThai='DaThanhToan'",
-            Db.P("@u", username));
-
-        int tongVe = 0;
-        long tongTien = 0;
-        if (dtDon.Rows.Count > 0)
-        {
-            tongVe = Convert.ToInt32(dtDon.Rows[0]["TongDon"]);
-            tongTien = Convert.ToInt64(dtDon.Rows[0]["TongTien"]);
-        }
-
-        litTongVe.Text = tongVe.ToString("N0");
-        litTongChiTieu.Text = tongTien.ToString("N0") + " đ";
     }
 
     string GetInitials(string fullName)
@@ -145,32 +128,30 @@ public partial class TaiKhoan : Page
         string diaChi = txtDiaChi.Text.Trim();
         string gioiTinh = rbNu.Checked ? "Nữ" : (rbKhac.Checked ? "Khác" : "Nam");
 
-        object ngaySinhVal = DBNull.Value;
+        DateTime? ngaySinhVal = null;
         if (!string.IsNullOrWhiteSpace(txtNgaySinh.Text))
         {
             DateTime ns;
             if (DateTime.TryParse(txtNgaySinh.Text, out ns))
-            {
                 ngaySinhVal = ns.Date;
+        }
+
+        using (var db = DbContextHelper.GetContext())
+        {
+            var acc = db.Acounts.FirstOrDefault(a => a.Username == username);
+            if (acc != null)
+            {
+                acc.Fullname = hoTen;
+                acc.Phone = phone;
+                acc.NgaySinh = ngaySinhVal;
+                acc.GioiTinh = gioiTinh;
+                acc.DiaChi = diaChi;
+                db.SubmitChanges();
             }
         }
 
-        // Lưu trực tiếp vào Database
-        Db.Exec(
-            "UPDATE dbo.Acounts SET Fullname=@ten, Phone=@sdt, NgaySinh=@ns, GioiTinh=@gt, DiaChi=@dc " +
-            "WHERE Username=@u",
-            Db.P("@ten", hoTen),
-            Db.P("@sdt", phone),
-            Db.P("@ns", ngaySinhVal),
-            Db.P("@gt", gioiTinh),
-            Db.P("@dc", diaChi),
-            Db.P("@u", username)
-        );
-
-        // Cập nhật session tên người dùng
         Session["hoten"] = hoTen;
 
-        // Cập nhật lại UI Header & Avatar
         litAvatarInitials.Text = Db.H(GetInitials(hoTen));
         litTopFullName.Text = Db.H(hoTen);
         litCardHolder.Text = Db.H(hoTen.ToUpper());
@@ -205,26 +186,27 @@ public partial class TaiKhoan : Page
             return;
         }
 
-        // Kiểm tra mật khẩu cũ trong Database
-        DataTable dt = Db.Query("SELECT Password FROM dbo.Acounts WHERE Username=@u", Db.P("@u", username));
-        if (dt.Rows.Count == 0)
+        using (var db = DbContextHelper.GetContext())
         {
-            ShowPasswordAlert("Tài khoản không tồn tại.", false);
-            return;
+            var acc = db.Acounts.FirstOrDefault(a => a.Username == username);
+            if (acc == null)
+            {
+                ShowPasswordAlert("Tài khoản không tồn tại.", false);
+                return;
+            }
+
+            string dbPass = acc.Password ?? "";
+            string hashCu = Db.HashMatKhau(mkCu);
+
+            if (!string.Equals(dbPass, hashCu, StringComparison.OrdinalIgnoreCase))
+            {
+                ShowPasswordAlert("Mật khẩu hiện tại không chính xác.", false);
+                return;
+            }
+
+            acc.Password = Db.HashMatKhau(mkMoi);
+            db.SubmitChanges();
         }
-
-        string dbPass = Convert.ToString(dt.Rows[0]["Password"] ?? "");
-        string hashCu = Db.HashMatKhau(mkCu);
-
-        if (!string.Equals(dbPass, hashCu, StringComparison.OrdinalIgnoreCase))
-        {
-            ShowPasswordAlert("Mật khẩu hiện tại không chính xác.", false);
-            return;
-        }
-
-        // Cập nhật mật khẩu băm mới vào DB
-        string hashMoi = Db.HashMatKhau(mkMoi);
-        Db.Exec("UPDATE dbo.Acounts SET Password=@p WHERE Username=@u", Db.P("@p", hashMoi), Db.P("@u", username));
 
         txtMatKhauCu.Text = "";
         txtMatKhauMoi.Text = "";
@@ -238,12 +220,17 @@ public partial class TaiKhoan : Page
         hfActiveTab.Value = "tab-notify";
         string username = Convert.ToString(Session["user"]);
 
-        Db.Exec(
-            "UPDATE dbo.Acounts SET NotifyVeEmail=@v, NotifyKhuyenMai=@km, NotifySinhNhat=@sn WHERE Username=@u",
-            Db.P("@v", chkVeEmail.Checked),
-            Db.P("@km", chkKhuyenMai.Checked),
-            Db.P("@sn", chkSinhNhat.Checked),
-            Db.P("@u", username));
+        using (var db = DbContextHelper.GetContext())
+        {
+            var acc = db.Acounts.FirstOrDefault(a => a.Username == username);
+            if (acc != null)
+            {
+                acc.NotifyVeEmail = chkVeEmail.Checked;
+                acc.NotifyKhuyenMai = chkKhuyenMai.Checked;
+                acc.NotifySinhNhat = chkSinhNhat.Checked;
+                db.SubmitChanges();
+            }
+        }
 
         pnlMsgNotify.Visible = true;
         pnlMsgNotify.CssClass = "alert-box success";

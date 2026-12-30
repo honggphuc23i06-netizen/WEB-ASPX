@@ -25,8 +25,12 @@ WEB-ASPX/
 │   ├── Them_Phim_Avatar_F1.sql         # Dữ liệu bổ sung phim Avatar & F1
 │   └── LINQ_Model/                     # Sơ đồ thiết kế LINQ to SQL (CINEMA.dbml)
 ├── Docs/
-│   └── 0024418084_Phan_MInh_Nhựt - 0024417463_Nguyễn_Hồng_Phúc.pdf
-├── WebApp/                             # Mã nguồn ASP.NET Web Forms (11 trang Khách + 8 trang /Admin/)
+│   ├── 0024418084_Phan_MInh_Nhựt - 0024417463_Nguyễn_Hồng_Phúc.pdf
+│   ├── 0024418084_Phan_Minh_Nhut - 0024417463_Nguyen_Hong_Phuc_BaoCao_LINQ.docx
+│   ├── 0024417463_NguyenHongPhuc - 0024418084_PhanMinhNhut.docx
+│   ├── KichBan_BaoCao_Va_CauTrucHeThong.docx
+│   └── SoTay_ChiCode_BaoCao.md
+├── WebApp/                             # Mã nguồn ASP.NET Web Forms (11 trang Khách + 8 trang /Admin/, 100% LINQ to SQL)
 ├── ZanepnCinema.slnx                   # File solution mở trực tiếp bằng Visual Studio 2022
 └── README.md
 ```
@@ -38,8 +42,8 @@ WEB-ASPX/
 - **Trang chủ & Thẻ phim 3D Hologram:** Hero video trailer nền, thẻ phim nghiêng 3D theo con trỏ chuột, tìm kiếm/lọc/sắp xếp phim linh hoạt, menu đa cấp dựng động từ bảng `Menus`.
 - **Phòng chiếu 3D xoay đa góc & Mô phỏng góc nhìn POV 3D:** Chuyển đổi 2D/3D bậc thang 80 ghế (A–H, 3 hạng giá Thường / VIP +20% / Đôi ×2), kéo chuột xoay phòng chiếu, mô phỏng tầm nhìn từ ghế tới màn hình kèm điểm đánh giá vị trí.
 - **Gợi ý ghế đẹp nhất & Chống ghế lẻ:** Tự động chọn cụm 1–4 ghế liền kề gần vùng trung tâm đẹp nhất (hàng E–F) và cảnh báo khi để trống 1 ghế lẻ.
-- **Chống trùng ghế & Giữ chỗ 15 phút:** `SqlTransaction` + ràng buộc `UNIQUE (MaSuat, MaGhe)`, đồng hồ đếm ngược 15 phút đồng bộ SQL Server, tự động hủy đơn quá hạn, trả ghế và hoàn lượt voucher.
-- **Bắp nước, Voucher & Thanh toán QR:** Áp dụng mã giảm giá (`ZANEPN10`, `SINHVIEN20`, `GIAM30K`) có khóa `UPDLOCK, HOLDLOCK`, bẫy lỗi chi tiết, xuất **Vé điện tử 3D lật 2 mặt (E-Ticket QR)** kèm nút **In vé / Lưu PDF**.
+- **Chống trùng ghế & Giữ chỗ 15 phút:** Giao dịch **LINQ to SQL Transaction** (`db.Transaction` + `db.SubmitChanges()`) kết hợp ràng buộc `UNIQUE (MaSuat, MaGhe)`, đồng hồ đếm ngược 15 phút, tự động hủy đơn quá hạn (`Db.GiaiPhongDonQuaHan()`), trả ghế và hoàn lượt voucher.
+- **Bắp nước, Voucher & Thanh toán QR:** Áp dụng mã giảm giá (`ZANEPN10`, `SINHVIEN20`, `GIAM30K`) trong giao dịch LINQ to SQL, bẫy lỗi chi tiết, xuất **Vé điện tử 3D lật 2 mặt (E-Ticket QR)** kèm nút **In vé / Lưu PDF**.
 - **Tích điểm nâng hạng & Đánh giá phim:** Tự cộng điểm (`10.000đ = 1 điểm`) và nâng hạng `Member → Silver → Gold → VIP Member`, thẻ thành viên điện tử, đánh giá 1–5 sao & lịch sử vé phân tab.
 
 ### 2. Phân hệ Quản trị (8 phân hệ `/Admin/`)
@@ -52,7 +56,7 @@ WEB-ASPX/
 
 ## 🔒 Bảo mật đã triển khai
 - Mã hóa mật khẩu **SHA-256**, khóa tạm đăng nhập sau 5 lần sai, chống Open Redirect (`returnUrl`).
-- 100% truy vấn tham số hóa (`SqlParameter`) chống **SQL Injection**, mã hóa đầu ra chống **XSS**.
+- 100% truy vấn dữ liệu dùng **LINQ to SQL** (`CINEMADataContext` qua `DbContextHelper.GetContext()`, mở rộng đầy đủ 15 bảng tại `CINEMA.Extensions.cs`), tự động tham số hóa chống **SQL Injection**, mã hóa đầu ra chống **XSS**.
 - Xác thực lại quyền/khóa tài khoản trực tiếp từ CSDL tại `AdminPage.OnInit` + `ViewStateUserKey` chống **CSRF**.
 - Kiểm tra **magic bytes** tệp ảnh tải lên (JPEG/PNG/WEBP ≤ 2MB), chặn xem vé QR chưa thanh toán, chống **CSV Formula Injection**, bật `httpOnlyCookies`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`.
 

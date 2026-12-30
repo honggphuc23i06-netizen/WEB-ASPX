@@ -1,5 +1,5 @@
 using System;
-using System.Data;
+using System.Linq;
 using System.Web.UI.WebControls;
 
 public partial class AdminBapNuoc : AdminPage
@@ -11,11 +11,30 @@ public partial class AdminBapNuoc : AdminPage
 
     void Bind()
     {
-        rpt.DataSource = Db.Query("SELECT MaSP, TenSP, Loai, Gia, GiaKM, An, DuongDanAnh FROM SanPham ORDER BY MaSP DESC");
-        rpt.DataBind();
+        using (var db = DbContextHelper.GetContext())
+        {
+            var list = (from p in db.PageItems
+                        join pc in db.ProductConcessions on p.ID_P equals pc.ID_P into pcj
+                        from pc in pcj.DefaultIfEmpty()
+                        where p.ItemType == 2
+                        orderby p.ID_P descending
+                        select new
+                        {
+                            MaSP = (int)p.ID_P,
+                            TenSP = p.Title,
+                            Loai = pc != null ? pc.Loai : "Combo",
+                            Gia = pc != null ? pc.Gia : 0,
+                            GiaKM = pc != null ? pc.GiaKM : null,
+                            An = p.Hide ?? false,
+                            DuongDanAnh = p.Image
+                        }).ToList();
+
+            rpt.DataSource = list;
+            rpt.DataBind();
+        }
     }
 
-    static object Vn(string s) { return string.IsNullOrWhiteSpace(s) ? null : s.Trim(); }
+    static string Vn(string s) { return string.IsNullOrWhiteSpace(s) ? null : s.Trim(); }
 
     protected void btnThem_Click(object sender, EventArgs e)
     {
@@ -34,7 +53,7 @@ public partial class AdminBapNuoc : AdminPage
             return;
         }
 
-        object giaKM = null;
+        int? giaKM = null;
         if (!string.IsNullOrWhiteSpace(txtGiaKM.Text))
         {
             int gkm;
@@ -47,7 +66,7 @@ public partial class AdminBapNuoc : AdminPage
             giaKM = gkm;
         }
 
-        object anhVal = Vn(txtAnh.Text);
+        string anhVal = Vn(txtAnh.Text);
         if (fuAnh.HasFile)
         {
             string uploadErr;
@@ -60,18 +79,48 @@ public partial class AdminBapNuoc : AdminPage
             }
             if (!string.IsNullOrEmpty(saved)) anhVal = saved;
         }
-        string adminUser = Convert.ToString(Session["user"]);
+
+        string adminUser = Convert.ToString(Session["user"]) ?? "admin";
+        string tenMon = txtTen.Text.Trim();
+        string loai = ddlLoai.SelectedValue;
+        string moTa = Vn(txtMoTa.Text);
 
         int editId;
         if (int.TryParse(hfEditId.Value, out editId) && editId > 0)
         {
-            Db.Exec(
-                "UPDATE SanPham SET TenSP=@ten, Loai=@loai, Gia=@gia, GiaKM=@gkm, MoTa=@mt, DuongDanAnh=@anh WHERE MaSP=@id",
-                Db.P("@ten", txtTen.Text.Trim()), Db.P("@loai", ddlLoai.SelectedValue),
-                Db.P("@gia", gia), Db.P("@gkm", giaKM), Db.P("@mt", Vn(txtMoTa.Text)),
-                Db.P("@anh", anhVal), Db.P("@id", editId));
+            using (var db = DbContextHelper.GetContext())
+            {
+                var p = db.PageItems.FirstOrDefault(x => x.ID_P == editId && x.ItemType == 2);
+                if (p != null)
+                {
+                    p.Title = tenMon;
+                    p.Sumary = moTa ?? p.Sumary;
+                    if (anhVal != null) p.Image = anhVal;
+                    p.ModiDate = DateTime.Now;
 
-            Db.GhiLogAdmin(adminUser, "Sửa bắp nước", "Cập nhật món #" + editId + ": " + txtTen.Text.Trim());
+                    var pc = db.ProductConcessions.FirstOrDefault(x => x.ID_P == editId);
+                    if (pc == null)
+                    {
+                        db.ProductConcessions.InsertOnSubmit(new ProductConcession
+                        {
+                            ID_P = editId,
+                            Loai = loai,
+                            Gia = gia,
+                            GiaKM = giaKM,
+                            DangBan = true
+                        });
+                    }
+                    else
+                    {
+                        pc.Loai = loai;
+                        pc.Gia = gia;
+                        pc.GiaKM = giaKM;
+                    }
+                    db.SubmitChanges();
+                }
+            }
+
+            Db.GhiLogAdmin(adminUser, "Sửa bắp nước", "Cập nhật món #" + editId + ": " + tenMon);
             ResetForm();
             lblMsg.Text = "Đã cập nhật món bắp nước #" + editId + " thành công!";
             lblMsg.CssClass = "msg full grn";
@@ -79,12 +128,38 @@ public partial class AdminBapNuoc : AdminPage
             return;
         }
 
-        string tenMon = txtTen.Text.Trim();
-        Db.Exec(
-            "INSERT INTO SanPham (TenSP, Loai, Gia, GiaKM, MoTa, DuongDanAnh, DangBan, An) " +
-            "VALUES (@ten, @loai, @gia, @gkm, @mt, @anh, 1, 0)",
-            Db.P("@ten", tenMon), Db.P("@loai", ddlLoai.SelectedValue),
-            Db.P("@gia", gia), Db.P("@gkm", giaKM), Db.P("@mt", Vn(txtMoTa.Text)), Db.P("@anh", anhVal));
+        using (var db = DbContextHelper.GetContext())
+        {
+            long? menuBapId = db.Menus.Where(m => m.UrlLink == "BapNuoc.aspx").Select(m => (long?)m.ID_MN).FirstOrDefault();
+            long nextOrder = (db.PageItems.Where(x => x.ItemType == 2).Max(x => x.OrderKey) ?? 0) + 1;
+
+            var p = new PageItem
+            {
+                ID_MN = menuBapId,
+                Title = tenMon,
+                Sumary = moTa ?? tenMon,
+                Contents = moTa ?? tenMon,
+                Image = anhVal ?? "~/Content/images/combo-bap-nuoc.png",
+                CreaDate = DateTime.Now,
+                ModiDate = DateTime.Now,
+                OrderKey = nextOrder,
+                UserAdd = adminUser,
+                Hide = false,
+                ItemType = 2
+            };
+            db.PageItems.InsertOnSubmit(p);
+            db.SubmitChanges();
+
+            db.ProductConcessions.InsertOnSubmit(new ProductConcession
+            {
+                ID_P = p.ID_P,
+                Loai = loai,
+                Gia = gia,
+                GiaKM = giaKM,
+                DangBan = true
+            });
+            db.SubmitChanges();
+        }
 
         Db.GhiLogAdmin(adminUser, "Thêm bắp nước", "Thêm món mới: " + tenMon);
         ResetForm();
@@ -115,45 +190,75 @@ public partial class AdminBapNuoc : AdminPage
 
         if (e.CommandName == "sua")
         {
-            DataTable dt = Db.Query("SELECT MaSP, TenSP, Loai, Gia, GiaKM, MoTa, DuongDanAnh FROM SanPham WHERE MaSP=@id", Db.P("@id", ma));
-            if (dt.Rows.Count > 0)
+            using (var db = DbContextHelper.GetContext())
             {
-                DataRow r = dt.Rows[0];
-                hfEditId.Value = ma.ToString();
-                txtTen.Text = Convert.ToString(r["TenSP"]);
-                string loai = Convert.ToString(r["Loai"]);
-                if (ddlLoai.Items.FindByValue(loai) != null) ddlLoai.SelectedValue = loai;
-                txtGia.Text = Convert.ToString(r["Gia"]);
-                txtGiaKM.Text = r["GiaKM"] == DBNull.Value ? "" : Convert.ToString(r["GiaKM"]);
-                txtMoTa.Text = Convert.ToString(r["MoTa"]);
-                txtAnh.Text = Convert.ToString(r["DuongDanAnh"]);
+                var r = (from p in db.PageItems
+                         join pc in db.ProductConcessions on p.ID_P equals pc.ID_P into pcj
+                         from pc in pcj.DefaultIfEmpty()
+                         where p.ID_P == ma && p.ItemType == 2
+                         select new
+                         {
+                             TenSP = p.Title,
+                             Loai = pc != null ? pc.Loai : "Combo",
+                             Gia = pc != null ? pc.Gia : 0,
+                             GiaKM = pc != null ? pc.GiaKM : null,
+                             MoTa = p.Sumary,
+                             DuongDanAnh = p.Image
+                         }).FirstOrDefault();
 
-                litFormTitle.Text = "Chỉnh sửa món bắp nước #" + ma;
-                btnThem.Text = "Lưu cập nhật món";
-                btnHuySua.Visible = true;
-                lblMsg.Text = "Đang chỉnh sửa món #" + ma + ". Hãy thay đổi thông tin và bấm 'Lưu cập nhật món'.";
-                lblMsg.CssClass = "msg full";
+                if (r != null)
+                {
+                    hfEditId.Value = ma.ToString();
+                    txtTen.Text = r.TenSP ?? "";
+                    if (ddlLoai.Items.FindByValue(r.Loai) != null) ddlLoai.SelectedValue = r.Loai;
+                    txtGia.Text = r.Gia.ToString();
+                    txtGiaKM.Text = r.GiaKM.HasValue ? r.GiaKM.Value.ToString() : "";
+                    txtMoTa.Text = r.MoTa ?? "";
+                    txtAnh.Text = r.DuongDanAnh ?? "";
+
+                    litFormTitle.Text = "Chỉnh sửa món bắp nước #" + ma;
+                    btnThem.Text = "Lưu cập nhật món";
+                    btnHuySua.Visible = true;
+                    lblMsg.Text = "Đang chỉnh sửa món #" + ma + ". Hãy thay đổi thông tin và bấm 'Lưu cập nhật món'.";
+                    lblMsg.CssClass = "msg full";
+                }
             }
             return;
         }
         else if (e.CommandName == "an")
         {
-            Db.Exec("UPDATE SanPham SET An = CASE WHEN An = 1 THEN 0 ELSE 1 END WHERE MaSP=@id", Db.P("@id", ma));
+            using (var db = DbContextHelper.GetContext())
+            {
+                var p = db.PageItems.FirstOrDefault(x => x.ID_P == ma && x.ItemType == 2);
+                if (p != null)
+                {
+                    p.Hide = !(p.Hide ?? false);
+                    p.ModiDate = DateTime.Now;
+                    db.SubmitChanges();
+                }
+            }
             lblMsg.Text = "Đã thay đổi trạng thái Ẩn / Bán của món #" + ma + ".";
             lblMsg.CssClass = "msg full grn";
         }
         else if (e.CommandName == "xoa")
         {
-            DataTable dtCheck = Db.Query("SELECT COUNT(*) FROM ChiTietBapNuoc WHERE ID_P = @id", Db.P("@id", ma));
-            int count = dtCheck.Rows.Count > 0 ? Convert.ToInt32(dtCheck.Rows[0][0]) : 0;
-            if (count > 0)
+            using (var db = DbContextHelper.GetContext())
             {
-                lblMsg.Text = "Không thể xóa: Món #" + ma + " đã được đặt trong đơn vé của khách hàng! Vui lòng dùng nút 'Ẩn' để ngừng bán.";
-                lblMsg.CssClass = "msg full err";
-                return;
-            }
+                if (db.ChiTietBapNuocs.Any(c => c.ID_P == ma))
+                {
+                    lblMsg.Text = "Không thể xóa: Món #" + ma + " đã được đặt trong đơn vé của khách hàng! Vui lòng dùng nút 'Ẩn' để ngừng bán.";
+                    lblMsg.CssClass = "msg full err";
+                    return;
+                }
 
-            Db.Exec("DELETE FROM SanPham WHERE MaSP=@id", Db.P("@id", ma));
+                var pc = db.ProductConcessions.FirstOrDefault(x => x.ID_P == ma);
+                if (pc != null) db.ProductConcessions.DeleteOnSubmit(pc);
+
+                var p = db.PageItems.FirstOrDefault(x => x.ID_P == ma && x.ItemType == 2);
+                if (p != null) db.PageItems.DeleteOnSubmit(p);
+
+                db.SubmitChanges();
+            }
             lblMsg.Text = "Đã xóa món bắp nước #" + ma + " thành công.";
             lblMsg.CssClass = "msg full grn";
         }

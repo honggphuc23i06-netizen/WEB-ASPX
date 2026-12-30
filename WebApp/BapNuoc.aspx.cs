@@ -1,6 +1,5 @@
 using System;
-using System.Data;
-using System.Data.SqlClient;
+using System.Linq;
 using System.Text;
 using System.Web.UI;
 using System.Web.UI.WebControls;
@@ -23,63 +22,86 @@ public partial class BapNuoc : Page
 
     void BuildList()
     {
-        DataTable dt = Db.Query("SELECT MaSP, TenSP, Loai, Gia, GiaKM, MoTa, DuongDanAnh FROM SanPham WHERE DangBan=1 AND An=0 ORDER BY CASE Loai WHEN 'Combo' THEN 1 WHEN 'Bap' THEN 2 ELSE 3 END, MaSP ASC");
-        if (dt.Rows.Count == 0)
+        using (var db = DbContextHelper.GetContext())
         {
-            litDS.Text = "<p class='muted'>Hiện chưa có món bắp nước nào đang bán.</p>";
-            return;
+            var list = (from p in db.PageItems
+                        join pc in db.ProductConcessions on p.ID_P equals pc.ID_P
+                        where p.ItemType == 2 && (p.Hide == null || p.Hide == false) && pc.DangBan
+                        orderby (pc.Loai == "Combo" ? 1 : (pc.Loai == "Bap" ? 2 : 3)), p.ID_P
+                        select new
+                        {
+                            MaSP = (int)p.ID_P,
+                            TenSP = p.Title,
+                            pc.Loai,
+                            pc.Gia,
+                            pc.GiaKM,
+                            MoTa = p.Sumary,
+                            DuongDanAnh = p.Image
+                        }).ToList();
+
+            if (list.Count == 0)
+            {
+                litDS.Text = "<p class='muted'>Hiện chưa có món bắp nước nào đang bán.</p>";
+                return;
+            }
+
+            var sb = new StringBuilder();
+            sb.Append("<table class='tbl'><tr><th style='width:70px;'>Hình</th><th>Món</th><th>Loại</th><th>Giá</th><th style='width:100px;'>Số lượng</th></tr>");
+            foreach (var r in list)
+            {
+                bool coKM = r.GiaKM.HasValue;
+                int giaBan = Db.GiaBan(r.Gia, r.GiaKM);
+                string img = string.IsNullOrWhiteSpace(r.DuongDanAnh) ? "~/Content/images/combo-bap-nuoc.png" : r.DuongDanAnh;
+
+                sb.Append("<tr>");
+                sb.Append("<td><img src='" + System.Web.HttpUtility.HtmlAttributeEncode(ResolveUrl(img)) + "' alt='" + Db.H(r.TenSP) + "' style='width:54px;height:54px;object-fit:cover;border-radius:6px;border:1px solid #333;' onerror=\"this.src='" + System.Web.HttpUtility.HtmlAttributeEncode(ResolveUrl("~/Content/images/combo-bap-nuoc.png")) + "'\" /></td>");
+                sb.Append("<td><b>" + Db.H(r.TenSP) + "</b>");
+                if (!string.IsNullOrWhiteSpace(r.MoTa))
+                    sb.Append("<div class='muted' style='font-size:12px;margin-top:2px;'>" + Db.H(r.MoTa) + "</div>");
+                sb.Append("</td><td>" + Db.H(Db.LoaiSPText(r.Loai)) + "</td><td>");
+                if (coKM)
+                    sb.Append("<span style='text-decoration:line-through;color:#888;margin-right:6px;'>" + r.Gia.ToString("N0") + "đ</span>" +
+                              "<span style='background:#e50914;color:#fff;font-size:10px;padding:2px 5px;border-radius:3px;margin-right:6px;'>KM</span>");
+                sb.Append("<b>" + giaBan.ToString("N0") + "đ</b></td>");
+                sb.Append("<td><input type='number' min='0' max='" + Db.MaxSoLuongBapNuoc + "' value='0' style='width:60px;padding:6px;border-radius:4px;border:1px solid #333;background:#18181c;color:#fff;' name='sl" + r.MaSP + "' /></td></tr>");
+            }
+            sb.Append("</table>");
+            litDS.Text = sb.ToString();
         }
-
-        var sb = new StringBuilder();
-        sb.Append("<table class='tbl'><tr><th style='width:70px;'>Hình</th><th>Món</th><th>Loại</th><th>Giá</th><th style='width:100px;'>Số lượng</th></tr>");
-        foreach (DataRow r in dt.Rows)
-        {
-            int maSP = (int)r["MaSP"];
-            int gia = Convert.ToInt32(r["Gia"]);
-            bool coKM = r["GiaKM"] != DBNull.Value;
-            int giaBan = Db.GiaBan(r);
-
-            string img = Convert.ToString(r["DuongDanAnh"] ?? "");
-            if (string.IsNullOrEmpty(img)) img = "~/Content/images/combo-bap-nuoc.png";
-
-            sb.Append("<tr>");
-            sb.Append("<td><img src='" + System.Web.HttpUtility.HtmlAttributeEncode(ResolveUrl(img)) + "' alt='" + Db.H(r["TenSP"]) + "' style='width:54px;height:54px;object-fit:cover;border-radius:6px;border:1px solid #333;' onerror=\"this.src='" + System.Web.HttpUtility.HtmlAttributeEncode(ResolveUrl("~/Content/images/combo-bap-nuoc.png")) + "'\" /></td>");
-            sb.Append("<td><b>" + Db.H(r["TenSP"]) + "</b>");
-            if (Convert.ToString(r["MoTa"]) != "")
-                sb.Append("<div class='muted' style='font-size:12px;margin-top:2px;'>" + Db.H(r["MoTa"]) + "</div>");
-            sb.Append("</td><td>" + Db.H(Db.LoaiSPText(r["Loai"])) + "</td><td>");
-            if (coKM)
-                sb.Append("<span style='text-decoration:line-through;color:#888;margin-right:6px;'>" + gia.ToString("N0") + "đ</span>" +
-                          "<span style='background:#e50914;color:#fff;font-size:10px;padding:2px 5px;border-radius:3px;margin-right:6px;'>KM</span>");
-            sb.Append("<b>" + giaBan.ToString("N0") + "đ</b></td>");
-            sb.Append("<td><input type='number' min='0' max='" + Db.MaxSoLuongBapNuoc + "' value='0' style='width:60px;padding:6px;border-radius:4px;border:1px solid #333;background:#18181c;color:#fff;' name='sl" + maSP + "' /></td></tr>");
-        }
-        sb.Append("</table>");
-        litDS.Text = sb.ToString();
     }
 
     void BuildDonList()
     {
         Db.GiaiPhongDonQuaHan();
         string user = (string)Session["user"];
-        DataTable dt = Db.Query(
-            "SELECT d.MaDon, p.TenPhim, s.GioBatDau FROM DonDatVe d " +
-            "JOIN SuatChieu s ON s.MaSuat = d.MaSuat JOIN Phim p ON p.MaPhim = s.ID_P " +
-            "WHERE d.Username=@u AND d.TrangThai='ChoThanhToan' ORDER BY d.MaDon DESC", Db.P("@u", user));
+        using (var db = DbContextHelper.GetContext())
+        {
+            var list = (from d in db.DonDatVes
+                        join s in db.SuatChieus on d.MaSuat equals s.MaSuat
+                        join p in db.PageItems on s.ID_P equals p.ID_P
+                        where d.Username == user && d.TrangThai == "ChoThanhToan"
+                        orderby d.MaDon descending
+                        select new
+                        {
+                            d.MaDon,
+                            TenPhim = p.Title,
+                            s.GioBatDau
+                        }).ToList();
 
-        ddlDon.Items.Clear();
-        if (dt.Rows.Count == 0)
-        {
-            ddlDon.Items.Add(new ListItem("(Bạn chưa có đơn vé nào đang chờ thanh toán)", ""));
-            btnThem.Enabled = false;
-        }
-        else
-        {
-            foreach (DataRow r in dt.Rows)
-                ddlDon.Items.Add(new ListItem(
-                    "ZNP-" + r["MaDon"] + " · " + Convert.ToString(r["TenPhim"]) + " · " + ((DateTime)r["GioBatDau"]).ToString("HH:mm dd/MM/yyyy"),
-                    r["MaDon"].ToString()));
-            btnThem.Enabled = true;
+            ddlDon.Items.Clear();
+            if (list.Count == 0)
+            {
+                ddlDon.Items.Add(new ListItem("(Bạn chưa có đơn vé nào đang chờ thanh toán)", ""));
+                btnThem.Enabled = false;
+            }
+            else
+            {
+                foreach (var r in list)
+                    ddlDon.Items.Add(new ListItem(
+                        "ZNP-" + r.MaDon + " · " + r.TenPhim + " · " + r.GioBatDau.ToString("HH:mm dd/MM/yyyy"),
+                        r.MaDon.ToString()));
+                btnThem.Enabled = true;
+            }
         }
     }
 
@@ -95,38 +117,38 @@ public partial class BapNuoc : Page
 
         Db.GiaiPhongDonQuaHan();
         string user = (string)Session["user"];
-        DataTable sp = Db.Query("SELECT MaSP, Gia, GiaKM FROM SanPham WHERE DangBan=1 AND An=0");
-
-        int tongThem = 0;
-        bool coMon = false;
         bool ok = false;
-        using (var cn = new SqlConnection(Db.ConnStr))
+
+        using (var db = DbContextHelper.GetContext())
         {
-            cn.Open();
-            using (var tx = cn.BeginTransaction())
+            db.Connection.Open();
+            using (var tx = db.Connection.BeginTransaction())
             {
+                db.Transaction = tx;
                 try
                 {
-                    bool orderValid;
-                    using (var cmdDon = new SqlCommand(
-                        "SELECT COUNT(*) FROM DonDatVe WITH (UPDLOCK, HOLDLOCK) WHERE MaDon=@d AND Username=@u AND TrangThai='ChoThanhToan'", cn, tx))
-                    {
-                        cmdDon.Parameters.AddWithValue("@d", maDon);
-                        cmdDon.Parameters.AddWithValue("@u", user);
-                        orderValid = Convert.ToInt32(cmdDon.ExecuteScalar()) > 0;
-                    }
+                    var don = db.DonDatVes.FirstOrDefault(d =>
+                        d.MaDon == maDon && d.Username == user && d.TrangThai == "ChoThanhToan");
 
-                    if (!orderValid)
+                    if (don == null)
                     {
                         tx.Rollback();
                         lblMsg.Text = "Đơn không hợp lệ, đã hết hạn giữ chỗ hoặc đã thanh toán.";
                     }
                     else
                     {
+                        var products = (from p in db.PageItems
+                                        join pc in db.ProductConcessions on p.ID_P equals pc.ID_P
+                                        where p.ItemType == 2 && (p.Hide == null || p.Hide == false) && pc.DangBan
+                                        select new { p.ID_P, pc.Gia, pc.GiaKM }).ToList();
+
+                        int tongThem = 0;
+                        bool coMon = false;
                         bool limitExceeded = false;
-                        foreach (DataRow r in sp.Rows)
+
+                        foreach (var sp in products)
                         {
-                            int maSP = (int)r["MaSP"];
+                            int maSP = (int)sp.ID_P;
                             int sl;
                             if (!int.TryParse(Request.Form["sl" + maSP], out sl) || sl <= 0) continue;
                             if (sl > Db.MaxSoLuongBapNuoc)
@@ -136,54 +158,31 @@ public partial class BapNuoc : Page
                                 limitExceeded = true;
                                 break;
                             }
+
                             coMon = true;
-                            int donGia = Db.GiaBan(r);
+                            int donGia = Db.GiaBan(sp.Gia, sp.GiaKM);
 
-                            int existingId = 0;
-                            int existingSl = 0;
-                            using (var cmdDa = new SqlCommand(
-                                "SELECT MaCTBN, SoLuong FROM ChiTietBapNuoc WHERE MaDon=@d AND ID_P=@sp", cn, tx))
+                            var existing = db.ChiTietBapNuocs.FirstOrDefault(c => c.MaDon == maDon && c.ID_P == sp.ID_P);
+                            if (existing != null)
                             {
-                                cmdDa.Parameters.AddWithValue("@d", maDon);
-                                cmdDa.Parameters.AddWithValue("@sp", maSP);
-                                using (var rd = cmdDa.ExecuteReader())
-                                {
-                                    if (rd.Read())
-                                    {
-                                        existingId = Convert.ToInt32(rd["MaCTBN"]);
-                                        existingSl = Convert.ToInt32(rd["SoLuong"]);
-                                    }
-                                }
-                            }
-
-                            if (existingId > 0)
-                            {
-                                if (existingSl + sl > Db.MaxSoLuongBapNuoc)
+                                if (existing.SoLuong + sl > Db.MaxSoLuongBapNuoc)
                                 {
                                     tx.Rollback();
                                     lblMsg.Text = "Tổng số lượng mỗi món tối đa là " + Db.MaxSoLuongBapNuoc + ".";
                                     limitExceeded = true;
                                     break;
                                 }
-                                using (var cmdUpd = new SqlCommand(
-                                    "UPDATE ChiTietBapNuoc SET SoLuong = SoLuong + @sl WHERE MaCTBN=@id", cn, tx))
-                                {
-                                    cmdUpd.Parameters.AddWithValue("@sl", sl);
-                                    cmdUpd.Parameters.AddWithValue("@id", existingId);
-                                    cmdUpd.ExecuteNonQuery();
-                                }
+                                existing.SoLuong += sl;
                             }
                             else
                             {
-                                using (var cmdIns = new SqlCommand(
-                                    "INSERT INTO ChiTietBapNuoc (MaDon, ID_P, SoLuong, DonGia) VALUES (@d, @sp, @sl, @g)", cn, tx))
+                                db.ChiTietBapNuocs.InsertOnSubmit(new ChiTietBapNuoc
                                 {
-                                    cmdIns.Parameters.AddWithValue("@d", maDon);
-                                    cmdIns.Parameters.AddWithValue("@sp", maSP);
-                                    cmdIns.Parameters.AddWithValue("@sl", sl);
-                                    cmdIns.Parameters.AddWithValue("@g", donGia);
-                                    cmdIns.ExecuteNonQuery();
-                                }
+                                    MaDon = maDon,
+                                    ID_P = sp.ID_P,
+                                    SoLuong = sl,
+                                    DonGia = donGia
+                                });
                             }
 
                             tongThem = checked(tongThem + checked(sl * donGia));
@@ -198,23 +197,10 @@ public partial class BapNuoc : Page
                             }
                             else
                             {
-                                using (var cmdTot = new SqlCommand(
-                                    "UPDATE DonDatVe SET TongTien = TongTien + @t WHERE MaDon=@d AND Username=@u AND TrangThai='ChoThanhToan'", cn, tx))
-                                {
-                                    cmdTot.Parameters.AddWithValue("@t", tongThem);
-                                    cmdTot.Parameters.AddWithValue("@d", maDon);
-                                    cmdTot.Parameters.AddWithValue("@u", user);
-                                    if (cmdTot.ExecuteNonQuery() == 0)
-                                    {
-                                        tx.Rollback();
-                                        lblMsg.Text = "Đơn không hợp lệ, đã hết hạn giữ chỗ hoặc đã thanh toán.";
-                                    }
-                                    else
-                                    {
-                                        tx.Commit();
-                                        ok = true;
-                                    }
-                                }
+                                don.TongTien = checked(don.TongTien + tongThem);
+                                db.SubmitChanges();
+                                tx.Commit();
+                                ok = true;
                             }
                         }
                     }

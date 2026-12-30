@@ -1,5 +1,5 @@
 using System;
-using System.Data;
+using System.Linq;
 using System.Web.UI;
 using System.Web.UI.WebControls;
 
@@ -65,67 +65,97 @@ public partial class LichSuDat : Page
         Db.GiaiPhongDonQuaHan();
         string user = (string)Session["user"];
 
-        // 1. Thống kê số lượng đơn theo từng trạng thái của người dùng
-        DataTable dtCount = Db.Query(
-            "SELECT " +
-            "  COUNT(*) AS Tong, " +
-            "  SUM(CASE WHEN TrangThai='DaThanhToan' THEN 1 ELSE 0 END) AS DaTT, " +
-            "  SUM(CASE WHEN TrangThai='ChoThanhToan' THEN 1 ELSE 0 END) AS ChoTT, " +
-            "  SUM(CASE WHEN TrangThai='DaHuy' THEN 1 ELSE 0 END) AS DaHuy " +
-            "FROM DonDatVe WHERE Username=@u", Db.P("@u", user));
-
-        if (dtCount.Rows.Count > 0)
+        using (var db = DbContextHelper.GetContext())
         {
-            DataRow rc = dtCount.Rows[0];
-            countAll = rc["Tong"] != DBNull.Value ? Convert.ToInt32(rc["Tong"]) : 0;
-            countPaid = rc["DaTT"] != DBNull.Value ? Convert.ToInt32(rc["DaTT"]) : 0;
-            countPending = rc["ChoTT"] != DBNull.Value ? Convert.ToInt32(rc["ChoTT"]) : 0;
-            countCancelled = rc["DaHuy"] != DBNull.Value ? Convert.ToInt32(rc["DaHuy"]) : 0;
+            var statuses = db.DonDatVes
+                .Where(d => d.Username == user)
+                .Select(d => d.TrangThai)
+                .ToList();
+
+            countAll = statuses.Count;
+            countPaid = statuses.Count(s => s == "DaThanhToan");
+            countPending = statuses.Count(s => s == "ChoThanhToan");
+            countCancelled = statuses.Count(s => s == "DaHuy");
+
+            litCountAll.Text = countAll.ToString();
+            litCountPaid.Text = countPaid.ToString();
+            litCountPending.Text = countPending.ToString();
+            litCountCancelled.Text = countCancelled.ToString();
+
+            string tab = (Request.QueryString["tab"] ?? "all").ToLower();
+
+            var query =
+                from d in db.DonDatVes
+                join s in db.SuatChieus on d.MaSuat equals s.MaSuat
+                join p in db.PageItems on s.ID_P equals p.ID_P
+                join mp in db.MovieProfiles on p.ID_P equals mp.ID_P into mpj
+                from mp in mpj.DefaultIfEmpty()
+                join m in db.Menus on p.ID_MN equals m.ID_MN into mj
+                from m in mj.DefaultIfEmpty()
+                join pc in db.PhongChieus on s.MaPhong equals pc.MaPhong
+                where d.Username == user
+                select new
+                {
+                    d.MaDon,
+                    TenDangNhap = d.Username,
+                    d.ThoiGianDat,
+                    d.TongTien,
+                    d.TrangThai,
+                    TenPhim = p.Title,
+                    LopPoster = mp != null ? mp.LopPoster : "",
+                    TheLoai = m != null ? m.Lable : "",
+                    DuongDanPoster = p.Image,
+                    s.GioBatDau,
+                    pc.TenPhong
+                };
+
+            if (tab == "paid") query = query.Where(x => x.TrangThai == "DaThanhToan");
+            else if (tab == "pending") query = query.Where(x => x.TrangThai == "ChoThanhToan");
+            else if (tab == "cancelled") query = query.Where(x => x.TrangThai == "DaHuy");
+
+            var orders = query.OrderByDescending(x => x.MaDon).ToList();
+            var orderIds = orders.Select(o => o.MaDon).ToList();
+
+            var seatsByOrder = (from c in db.ChiTietDatVes
+                                join g in db.Ghes on c.MaGhe equals g.MaGhe
+                                where orderIds.Contains(c.MaDon)
+                                orderby g.Hang, g.SoGhe
+                                select new { c.MaDon, Seat = g.Hang.ToString() + g.SoGhe })
+                               .ToList()
+                               .GroupBy(x => x.MaDon)
+                               .ToDictionary(g => g.Key, g => string.Join(", ", g.Select(x => x.Seat)));
+
+            var snacksByOrder = (from cb in db.ChiTietBapNuocs
+                                 join sp in db.PageItems on cb.ID_P equals sp.ID_P
+                                 where orderIds.Contains(cb.MaDon)
+                                 orderby cb.MaCTBN
+                                 select new { cb.MaDon, cb.SoLuong, TenSP = sp.Title })
+                                .ToList()
+                                .GroupBy(x => x.MaDon)
+                                .ToDictionary(g => g.Key, g => string.Join(", ", g.Select(x => x.SoLuong + "x " + x.TenSP)));
+
+            var viewModels = orders.Select(o => new
+            {
+                o.MaDon,
+                o.TenDangNhap,
+                o.ThoiGianDat,
+                o.TongTien,
+                o.TrangThai,
+                o.TenPhim,
+                o.LopPoster,
+                o.TheLoai,
+                o.DuongDanPoster,
+                o.GioBatDau,
+                o.TenPhong,
+                DanhSachGhe = seatsByOrder.ContainsKey(o.MaDon) ? seatsByOrder[o.MaDon] : "",
+                DanhSachBapNuoc = snacksByOrder.ContainsKey(o.MaDon) ? snacksByOrder[o.MaDon] : ""
+            }).ToList();
+
+            rpt.DataSource = viewModels;
+            rpt.DataBind();
+
+            pnlEmpty.Visible = viewModels.Count == 0;
         }
-
-        litCountAll.Text = countAll.ToString();
-        litCountPaid.Text = countPaid.ToString();
-        litCountPending.Text = countPending.ToString();
-        litCountCancelled.Text = countCancelled.ToString();
-
-        // 2. Lọc theo tab đang chọn
-        string tab = (Request.QueryString["tab"] ?? "all").ToLower();
-        string whereFilter = "WHERE d.Username=@u ";
-        if (tab == "paid")
-        {
-            whereFilter += "AND d.TrangThai='DaThanhToan' ";
-        }
-        else if (tab == "pending")
-        {
-            whereFilter += "AND d.TrangThai='ChoThanhToan' ";
-        }
-        else if (tab == "cancelled")
-        {
-            whereFilter += "AND d.TrangThai='DaHuy' ";
-        }
-
-        // 3. Truy vấn danh sách vé
-        string sql =
-            "SELECT d.MaDon, d.Username AS TenDangNhap, d.ThoiGianDat, d.TongTien, d.TrangThai, " +
-            "p.TenPhim, p.LopPoster, p.TheLoai, p.DuongDanPoster, s.GioBatDau, pc.TenPhong, " +
-            "STUFF((SELECT ', ' + g.Hang + CAST(g.SoGhe AS varchar(3)) " +
-            "       FROM ChiTietDatVe c JOIN Ghe g ON g.MaGhe = c.MaGhe " +
-            "       WHERE c.MaDon = d.MaDon ORDER BY g.Hang, g.SoGhe FOR XML PATH('')), 1, 2, '') AS DanhSachGhe, " +
-            "STUFF((SELECT ', ' + CAST(cb.SoLuong AS varchar(3)) + N'x ' + sp.TenSP " +
-            "       FROM ChiTietBapNuoc cb JOIN SanPham sp ON sp.MaSP = cb.ID_P " +
-            "       WHERE cb.MaDon = d.MaDon ORDER BY cb.MaCTBN FOR XML PATH('')), 1, 2, '') AS DanhSachBapNuoc " +
-            "FROM DonDatVe d " +
-            "JOIN SuatChieu s ON s.MaSuat = d.MaSuat " +
-            "JOIN Phim p ON p.MaPhim = s.ID_P " +
-            "JOIN PhongChieu pc ON pc.MaPhong = s.MaPhong " +
-            whereFilter +
-            "ORDER BY d.MaDon DESC";
-
-        DataTable dt = Db.Query(sql, Db.P("@u", user));
-        rpt.DataSource = dt;
-        rpt.DataBind();
-
-        pnlEmpty.Visible = dt.Rows.Count == 0;
     }
 
     protected void rpt_ItemCommand(object source, RepeaterCommandEventArgs e)

@@ -1,5 +1,5 @@
 using System;
-using System.Data;
+using System.Linq;
 using System.Text.RegularExpressions;
 using System.Web;
 using System.Web.UI;
@@ -14,7 +14,6 @@ public partial class DangKy : Page
         string pass = txtPass.Text;
         string confirmPass = txtConfirmPass.Text;
 
-        // 1. Kiểm tra các trường trống
         lblMsg.CssClass = "msg";
         if (string.IsNullOrEmpty(user) || string.IsNullOrEmpty(hoTen) || string.IsNullOrEmpty(emailOrPhone) || string.IsNullOrEmpty(pass))
         {
@@ -22,21 +21,18 @@ public partial class DangKy : Page
             return;
         }
 
-        // 2. Kiểm tra khớp mật khẩu
         if (pass != confirmPass)
         {
             lblMsg.Text = "Mật khẩu nhập lại không khớp.";
             return;
         }
 
-        // 2b. Mật khẩu tối thiểu 6 ký tự (đồng bộ với trang đổi mật khẩu)
         if (pass.Length < 6)
         {
             lblMsg.Text = "Mật khẩu phải có ít nhất 6 ký tự.";
             return;
         }
 
-        // 2c. Kiểm tra định dạng Email hoặc Số điện thoại
         bool isEmail = Regex.IsMatch(emailOrPhone, @"^[^@\s]+@[^@\s]+\.[^@\s]+$");
         bool isPhone = Regex.IsMatch(emailOrPhone, @"^(0|\+84)\d{8,10}$");
         if (!isEmail && !isPhone)
@@ -45,53 +41,48 @@ public partial class DangKy : Page
             return;
         }
 
-        // 3. Kiểm tra xem TenDangNhap đã tồn tại trong CSDL chưa
-        DataTable dtCheck = Db.Query("SELECT TenDangNhap FROM TaiKhoan WHERE TenDangNhap = @u", Db.P("@u", user));
-        if (dtCheck.Rows.Count > 0)
-        {
-            lblMsg.Text = "Tên đăng nhập này đã tồn tại. Vui lòng chọn tên khác.";
-            return;
-        }
-
-        // 3b. Kiểm tra trùng Email/SĐT
-        DataTable dtCheck2 = Db.Query("SELECT TenDangNhap FROM TaiKhoan WHERE Email = @c OR SoDienThoai = @c", Db.P("@c", emailOrPhone));
-        if (dtCheck2.Rows.Count > 0)
-        {
-            lblMsg.Text = "Email / số điện thoại này đã được dùng cho tài khoản khác.";
-            return;
-        }
-
-        // 4. Phân loại Email hoặc Số điện thoại để lưu vào đúng cột tương ứng
-        string emailVal = isEmail ? emailOrPhone : null;
-        string phoneVal = isPhone ? emailOrPhone : null;
-
         try
         {
-            // Thêm tài khoản mới với quyền mặc định là 2 (khách hàng theo chuẩn bảng Acounts)
-            int rowsAffected = Db.Exec(
-                "INSERT INTO TaiKhoan (TenDangNhap, MatKhau, HoTen, QuyenHan, Email, SoDienThoai, HoatDong, NgayTao) " +
-                "VALUES (@u, @p, @name, 2, @email, @phone, 1, GETDATE())",
-                Db.P("@u", user),
-                Db.P("@p", Db.HashMatKhau(pass)),
-                Db.P("@name", hoTen),
-                Db.P("@email", emailVal ?? (object)DBNull.Value),
-                Db.P("@phone", phoneVal ?? (object)DBNull.Value)
-            );
-
-            if (rowsAffected > 0)
+            using (var db = DbContextHelper.GetContext())
             {
-                // Đăng ký thành công -> Thông báo thành công và chuyển ngay sang trang Đăng nhập
-                lblMsg.Text = "Đăng ký tài khoản thành công! Đang chuyển sang trang Đăng nhập...";
-                lblMsg.CssClass = "msg ok";
+                if (db.Acounts.Any(a => a.Username == user))
+                {
+                    lblMsg.Text = "Tên đăng nhập này đã tồn tại. Vui lòng chọn tên khác.";
+                    return;
+                }
 
-                string targetUrl = ResolveUrl("~/DangNhap.aspx?reg=success&u=" + Server.UrlEncode(user));
-                string script = "alert('Đăng ký tài khoản thành công!'); window.location.href = '" + HttpUtility.JavaScriptStringEncode(targetUrl) + "';";
-                ClientScript.RegisterStartupScript(this.GetType(), "RegSuccess", script, true);
+                if (db.Acounts.Any(a => a.Email == emailOrPhone || a.Phone == emailOrPhone))
+                {
+                    lblMsg.Text = "Email / số điện thoại này đã được dùng cho tài khoản khác.";
+                    return;
+                }
+
+                db.Acounts.InsertOnSubmit(new Acount
+                {
+                    Username = user,
+                    Password = Db.HashMatKhau(pass),
+                    Fullname = hoTen,
+                    Permission = 2,
+                    Email = isEmail ? emailOrPhone : null,
+                    Phone = isPhone ? emailOrPhone : null,
+                    Lock = false,
+                    Active = true,
+                    CreaDate = DateTime.Now,
+                    DiemTichLuy = 0,
+                    HangThanhVien = "Member",
+                    NotifyVeEmail = true,
+                    NotifyKhuyenMai = true,
+                    NotifySinhNhat = true
+                });
+                db.SubmitChanges();
             }
-            else
-            {
-                lblMsg.Text = "Đăng ký không thành công. Vui lòng thử lại.";
-            }
+
+            lblMsg.Text = "Đăng ký tài khoản thành công! Đang chuyển sang trang Đăng nhập...";
+            lblMsg.CssClass = "msg ok";
+
+            string targetUrl = ResolveUrl("~/DangNhap.aspx?reg=success&u=" + Server.UrlEncode(user));
+            string script = "alert('Đăng ký tài khoản thành công!'); window.location.href = '" + HttpUtility.JavaScriptStringEncode(targetUrl) + "';";
+            ClientScript.RegisterStartupScript(this.GetType(), "RegSuccess", script, true);
         }
         catch (Exception ex)
         {
