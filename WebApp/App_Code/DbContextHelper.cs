@@ -1,10 +1,7 @@
 using System;
 using System.Configuration;
 
-/// <summary>
-/// Lớp hỗ trợ khởi tạo LINQ to SQL DataContext tập trung
-/// Chuẩn theo bài giảng và đề cương Thầy Lương Thái Ngọc
-/// </summary>
+// Khởi tạo DataContext LINQ to SQL
 public static class DbContextHelper
 {
     public static CINEMADataContext GetContext()

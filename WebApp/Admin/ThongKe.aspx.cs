@@ -38,7 +38,7 @@ public partial class AdminThongKe : AdminPage
 
         using (var db = DbContextHelper.GetContext())
         {
-            // 1. KPI tổng hợp bằng LINQ to SQL
+            // 1. KPI tổng hợp
             var paidOrdersQuery = db.DonDatVes.Where(d => d.TrangThai == "DaThanhToan");
             if (tu.HasValue) paidOrdersQuery = paidOrdersQuery.Where(d => d.ThoiGianDat >= tu.Value);
             if (denEx.HasValue) paidOrdersQuery = paidOrdersQuery.Where(d => d.ThoiGianDat < denEx.Value);
@@ -91,7 +91,7 @@ public partial class AdminThongKe : AdminPage
             double tyLe = tongSucChua > 0 ? Math.Min(100.0, tongVe * 100.0 / tongSucChua) : 0;
             litTyLeLapDay.Text = tyLe.ToString("0.0") + "%";
 
-            // 2. Biểu đồ Top Phim
+            // 2. Top phim
             var phimData = (from d in paidOrdersQuery
                             join s in db.SuatChieus on d.MaSuat equals s.MaSuat
                             join p in db.PageItems on s.ID_P equals p.ID_P
@@ -110,7 +110,7 @@ public partial class AdminThongKe : AdminPage
 
             litChartPhim.Text = RenderBarChart(phimData, "đơn", "#e50914");
 
-            // 3. Biểu đồ Doanh thu theo ngày
+            // 3. Doanh thu theo ngày
             var ngayData = paidOrders
                 .GroupBy(d => d.ThoiGianDat.Date)
                 .OrderByDescending(g => g.Key)

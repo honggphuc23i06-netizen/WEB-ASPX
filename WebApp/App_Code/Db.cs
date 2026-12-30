@@ -7,7 +7,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Web;
 
-/// <summary>Lớp truy cập dữ liệu và tiện ích dùng chung (100% LINQ to SQL qua CINEMADataContext).</summary>
+// Tiện ích và truy cập dữ liệu (LINQ to SQL)
 public static class Db
 {
     public static string PosterPath(string title, string savedPath)
@@ -40,7 +40,7 @@ public static class Db
         get { return ConfigurationManager.ConnectionStrings["CINEMA"].ConnectionString; }
     }
 
-    /// <summary>Quy tắc giá ghế: Thường = giá suất, VIP = +20%, Đôi = x2.</summary>
+    // Giá ghế: Thường = gốc, VIP = +20%, Đôi = x2
     public static int GiaGhe(int giaSuat, string loaiGhe)
     {
         if (loaiGhe == "VIP") return giaSuat * 12 / 10;
@@ -63,7 +63,7 @@ public static class Db
         }
     }
 
-    /// <summary>Tên hiển thị của loại sản phẩm bắp nước (Bap/Nuoc/Combo).</summary>
+    // Tên loại sản phẩm bắp nước
     public static string LoaiSPText(object loai)
     {
         switch (Convert.ToString(loai))
@@ -74,13 +74,13 @@ public static class Db
         }
     }
 
-    /// <summary>Giá bán thực tế của một sản phẩm bắp nước: ưu tiên GiaKM nếu có.</summary>
+    // Giá bán thực tế (ưu tiên giá KM)
     public static int GiaBan(int gia, int? giaKM)
     {
         return giaKM.HasValue ? giaKM.Value : gia;
     }
 
-    /// <summary>Băm mật khẩu bằng SHA-256 (chuỗi hex 64 ký tự) để không lưu mật khẩu thô trong DB.</summary>
+    // Băm mật khẩu SHA-256
     public static string HashMatKhau(string matKhauTho)
     {
         using (SHA256 sha = SHA256.Create())
@@ -92,7 +92,7 @@ public static class Db
         }
     }
 
-    /// <summary>Tự động hủy các đơn chờ thanh toán quá thời gian giữ chỗ và giải phóng ghế (LINQ to SQL).</summary>
+    // Hủy đơn quá hạn 15 phút và trả ghế
     public static void GiaiPhongDonQuaHan()
     {
         using (var db = DbContextHelper.GetContext())
@@ -145,7 +145,7 @@ public static class Db
         }
     }
 
-    /// <summary>Duyệt thanh toán hoặc hủy đơn đặt vé (LINQ to SQL).</summary>
+    // Duyệt thanh toán hoặc hủy đơn
     public static bool XuLyDon(string lenh, int maDon, string user)
     {
         if (lenh != "pay" && lenh != "cancel") return false;
@@ -226,7 +226,7 @@ public static class Db
         }
     }
 
-    /// <summary>Ghi nhật ký thao tác của Quản trị viên (Audit Log) bằng LINQ to SQL.</summary>
+    // Ghi nhật ký thao tác Admin
     public static void GhiLogAdmin(string username, string hanhDong, string chiTiet)
     {
         try
@@ -249,7 +249,7 @@ public static class Db
         }
     }
 
-    /// <summary>Lưu ảnh upload an toàn (chỉ cho phép .jpg/.jpeg/.png/.webp, tối đa 2MB).</summary>
+    // Lưu ảnh upload (<= 2MB)
     public static string SaveUploadedImage(HttpPostedFile file, string prefix, out string error)
     {
         error = null;
@@ -295,9 +295,7 @@ public static class Db
         return "~/Content/images/" + fileName;
     }
 
-    // =========================================================================
-    // PHÂN QUYỀN TÀI KHOẢN ĐẾN TỪNG MENU (dbo.PhanQuyenMenu + dbo.Menus)
-    // =========================================================================
+    // Phân quyền menu theo tài khoản
     private static readonly object _pqLock = new object();
     private static bool _pqInitialized = false;
 
