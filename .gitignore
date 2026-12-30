@@ -20,3 +20,7 @@ x86/
 # Temporary files and logs
 *.log
 *.tmp
+
+# Only track the final PDF report in Docs/
+Docs/*.docx
+Docs/*.md

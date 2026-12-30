@@ -25,11 +25,7 @@ WEB-ASPX/
 │   ├── Them_Phim_Avatar_F1.sql         # Dữ liệu bổ sung phim Avatar & F1
 │   └── LINQ_Model/                     # Sơ đồ thiết kế LINQ to SQL (CINEMA.dbml)
 ├── Docs/
-│   ├── 0024418084_Phan_MInh_Nhựt - 0024417463_Nguyễn_Hồng_Phúc.pdf
-│   ├── 0024418084_Phan_Minh_Nhut - 0024417463_Nguyen_Hong_Phuc_BaoCao_LINQ.docx
-│   ├── 0024417463_NguyenHongPhuc - 0024418084_PhanMinhNhut.docx
-│   ├── KichBan_BaoCao_Va_CauTrucHeThong.docx
-│   └── SoTay_ChiCode_BaoCao.md
+│   └── 0024418084_Phan_MInh_Nhựt - 0024417463_Nguyễn_Hồng_Phúc.pdf
 ├── WebApp/                             # Mã nguồn ASP.NET Web Forms (11 trang Khách + 8 trang /Admin/, 100% LINQ to SQL)
 ├── ZanepnCinema.slnx                   # File solution mở trực tiếp bằng Visual Studio 2022
 └── README.md
